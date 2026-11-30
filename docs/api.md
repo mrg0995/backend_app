@@ -998,7 +998,7 @@ curl http://localhost:3000/api/usuarios/perfil \
 
 También hay cuentas sembradas para `moderador@test.com` y `admin@test.com` (misma contraseña de pruebas). El registro público crea usuarios con rol `usuario`; los otros dos roles se prueban con las cuentas de `db/seed.sql`.
 
-El script `scripts/smoke-api.mjs` automatiza estas llamadas cuando se dispone de MySQL y el servidor en marcha.
+El script `scripts/prueba-api.mjs` automatiza estas llamadas cuando se dispone de MySQL y el servidor en marcha.
 
 ## Notas de implementación: búsqueda (Sprint 2, Adel)
 
