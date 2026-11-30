@@ -15,12 +15,12 @@ import moderacionModel from '../models/moderacion.model.js';
 export const checkReporte = async (req, res, next) => {
     const idReporte = Number(req.params.idReporte);
     if (!Number.isInteger(idReporte) || idReporte <= 0) {
-        return res.status(400).json({ message: 'El id del reporte no es correcto.' });
+        return res.status(400).json({ message: 'El id del reporte no es correcto' });
     }
 
     const reporte = await moderacionModel.selectById(idReporte);
     if (!reporte) {
-        return res.status(404).json({ message: 'El reporte no existe.' });
+        return res.status(404).json({ message: 'El reporte no existe' });
     }
 
     req.reporte = reporte;

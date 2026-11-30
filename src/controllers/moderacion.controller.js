@@ -4,10 +4,12 @@ import usuariosModel from '../models/usuarios.model.js';
 import { crearNotificacion } from '../socket/notificaciones.js';
 import { desconectarUsuario } from '../socket/index.js';
 
-const ACCIONES = ['mantener', 'retirar', 'avisar_usuario', 'bloquear_usuario'];
-const MAX_COMENTARIO = 1000;
-
+/** Valores que admite el back (docs/api.md, «Moderación») */
 const ESTADOS = ['pendiente', 'resuelto'];
+const ACCIONES = ['mantener', 'retirar', 'avisar_usuario', 'bloquear_usuario'];
+
+/** Máximo de caracteres del comentario del moderador (docs/api.md) */
+const MAX_COMENTARIO = 1000;
 
 /**
  * Reportes pendientes o resueltos.

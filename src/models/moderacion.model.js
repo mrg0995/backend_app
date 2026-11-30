@@ -21,6 +21,9 @@ import usuariosModel from './usuarios.model.js';
 
 /**
  * Consulta de los reportes con todo lo que necesita el moderador. Después va el WHERE de cada función.
+ * - Los LEFT JOIN del destino solo encuentran algo en el que corresponde al tipo; los otros quedan a NULL.
+ * - El afectado depende del tipo: el dueño del artículo, el usuario reportado
+ *   o, en una conversación, el participante que no ha hecho el reporte.
  * - Cada reporte resuelto tiene una fila en accion_moderacion; los pendientes, ninguna (accion a NULL).
  */
 const SELECT_REPORTE = `
@@ -73,7 +76,7 @@ const aDestino = (fila) => {
             vendedor: { id: fila.vendedor_id, nombre_usuario: fila.vendedor_nombre }
         }
     };
-};
+}
 
 /**
  * Pasa una fila de SELECT_REPORTE al formato del contrato.
@@ -109,12 +112,13 @@ const aReporte = (fila) => ({
  * @returns {Promise<ReporteModeracion[]>}
  */
 const selectByEstado = async (estado) => {
+    // El orden no puede ir con «?»: se elige entre dos textos fijos, nunca con lo que llega del usuario
     const orden = estado === 'pendiente' ? 'ASC' : 'DESC';
-    const [filas] = await db.execute(
+    const [result] = await db.execute(
         `${SELECT_REPORTE} WHERE r.estado = ? ORDER BY r.fecha_creacion ${orden}, r.id ${orden}`,
         [estado]
     );
-    return filas.map(aReporte);
+    return result.map(aReporte);
 }
 
 /**
@@ -123,25 +127,27 @@ const selectByEstado = async (estado) => {
  * @returns {Promise<ReporteModeracion|null>} El reporte, o null si no existe.
  */
 const selectById = async (idReporte) => {
-    const [filas] = await db.execute(`${SELECT_REPORTE} WHERE r.id = ?`, [idReporte]);
-    if (filas.length === 0) {
+    const [result] = await db.execute(`${SELECT_REPORTE} WHERE r.id = ?`, [idReporte]);
+    if (result.length === 0) {
         return null;
     }
-    return aReporte(filas[0]);
+    return aReporte(result[0]);
 }
 
 /**
  * Las decisiones más recientes, de la más nueva a la más antigua (el formato de docs/api.md, «Historial»).
  * @param {number} [limite=100]
+ * @returns {Promise<Object[]>}
  */
 const selectHistorial = async (limite = 100) => {
-    const [filas] = await db.query(
+    const [result] = await db.query(
         `${SELECT_REPORTE} WHERE am.id IS NOT NULL ORDER BY am.fecha_creacion DESC, am.id DESC LIMIT ?`,
         [limite]
     );
-    return filas.map((fila) => {
+    return result.map((fila) => {
         const reporte = aReporte(fila);
-        return {...reporte.accion,
+        return {
+            ...reporte.accion,
             reporte: {
                 id: reporte.id,
                 tipo: reporte.tipo,
@@ -172,24 +178,30 @@ const resolver = async (reporte, accion, comentario, idModerador) => {
     try {
         await conexion.beginTransaction();
 
+        // 1. Pendientes del mismo destino (este incluido). Con <=> porque dos de los tres ids son NULL
         const [pendientes] = await conexion.execute(
-            `SELECT id FROM reporte WHERE estado = 'pendiente' AND tipo = ?
-                AND id_articulo <=> ? AND id_usuario_reportado <=> ? AND id_conversacion <=> ? FOR UPDATE`,
+            `SELECT id FROM reporte
+            WHERE estado = 'pendiente' AND tipo = ?
+                AND id_articulo <=> ? AND id_usuario_reportado <=> ? AND id_conversacion <=> ?
+            FOR UPDATE`,
             [reporte.tipo, reporte.id_articulo, reporte.id_usuario_reportado, reporte.id_conversacion]
         );
         const ids = pendientes.map((fila) => fila.id);
 
+        // Otro moderador lo ha resuelto mientras tanto: no se guarda nada
         if (!ids.includes(reporte.id)) {
             await conexion.rollback();
             return 0;
         }
 
+        // 2. Una acción por reporte, y todos resueltos
         for (const idReporte of ids) {
-            await conexion.execute(`INSERT INTO accion_moderacion (id_reporte, id_moderador, accion, comentario) VALUES (?, ?, ?, ?)`, [idReporte, idModerador, accion, comentario]);
+            await conexion.execute('INSERT INTO accion_moderacion (id_reporte, id_moderador, accion, comentario) VALUES (?, ?, ?, ?)', [idReporte, idModerador, accion, comentario]);
         }
         const marcas = ids.map(() => '?').join(', ');
         await conexion.execute(`UPDATE reporte SET estado = 'resuelto' WHERE id IN (${marcas})`, ids);
 
+        // 3. El efecto de la acción
         if (accion === 'bloquear_usuario') {
             await usuariosModel.setBloqueado(reporte.afectado.id, true, conexion);
             await conexion.execute(`UPDATE articulo SET estado = 'retirado' WHERE id_usuario = ? AND estado IN ('publicado', 'en_revision')`, [reporte.afectado.id]);
@@ -197,6 +209,7 @@ const resolver = async (reporte, accion, comentario, idModerador) => {
             if (accion === 'retirar') {
                 await conexion.execute(`UPDATE articulo SET estado = 'retirado' WHERE id = ? AND estado IN ('publicado', 'en_revision')`, [reporte.id_articulo]);
             } else {
+                // mantener y avisar_usuario: si estaba en revisión por el reporte, vuelve a publicarse
                 await conexion.execute(`UPDATE articulo SET estado = 'publicado' WHERE id = ? AND estado = 'en_revision'`, [reporte.id_articulo]);
             }
         }
