@@ -1,0 +1,62 @@
+@baseUrl = http://localhost:3000/api
+@tokenMod = {{login_mod.response.body.token}}
+@tokenUsuario = {{login_usuario.response.body.token}}
+
+### Login moderador: moderador@test.com
+# @name login_mod
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "email": "moderador@test.com",
+    "password": "12345678"
+}
+
+### Login de un usuario normal: usuario@test.com
+# @name login_usuario
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "email": "usuario@test.com",
+    "password": "12345678"
+}
+
+### Reportes pendientes (200, los 4 del seed, del más antiguo al más reciente)
+GET {{baseUrl}}/moderacion/reportes
+Authorization: Bearer {{tokenMod}}
+
+### Reportes resueltos (200, los 4 del seed, cada uno con su acción)
+GET {{baseUrl}}/moderacion/reportes?estado=resuelto
+Authorization: Bearer {{tokenMod}}
+
+### Estado que no existe (400)
+GET {{baseUrl}}/moderacion/reportes?estado=otro
+Authorization: Bearer {{tokenMod}}
+
+### Reporte de un artículo (200)
+GET {{baseUrl}}/moderacion/reportes/1
+Authorization: Bearer {{tokenMod}}
+
+### Reporte de una conversación (200, con sus mensajes)
+GET {{baseUrl}}/moderacion/reportes/4
+Authorization: Bearer {{tokenMod}}
+
+### Reporte que no existe (404)
+GET {{baseUrl}}/moderacion/reportes/999
+Authorization: Bearer {{tokenMod}}
+
+### Id que no es un número (400)
+GET {{baseUrl}}/moderacion/reportes/abc
+Authorization: Bearer {{tokenMod}}
+
+### Historial (200, las 4 decisiones del seed)
+GET {{baseUrl}}/moderacion/historial
+Authorization: Bearer {{tokenMod}}
+
+### Sin token (401)
+GET {{baseUrl}}/moderacion/reportes
+
+### Con un usuario normal (403)
+GET {{baseUrl}}/moderacion/reportes
+Authorization: Bearer {{tokenUsuario}}
