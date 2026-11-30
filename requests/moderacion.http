@@ -60,3 +60,52 @@ GET {{baseUrl}}/moderacion/reportes
 ### Con un usuario normal (403)
 GET {{baseUrl}}/moderacion/reportes
 Authorization: Bearer {{tokenUsuario}}
+
+### Decidir: retirar el artículo del reporte 1 (201; cambia datos: recarga el seed para repetir)
+POST {{baseUrl}}/moderacion/reportes/1/accion
+Authorization: Bearer {{tokenMod}}
+Content-Type: application/json
+
+{
+    "accion": "retirar",
+    "comentario": "Las fotos no son del artículo."
+}
+
+### Decidir otra vez el mismo reporte (409)
+POST {{baseUrl}}/moderacion/reportes/1/accion
+Authorization: Bearer {{tokenMod}}
+Content-Type: application/json
+
+{
+    "accion": "mantener",
+    "comentario": "Otra vez"
+}
+
+### Acción que no existe (400)
+POST {{baseUrl}}/moderacion/reportes/2/accion
+Authorization: Bearer {{tokenMod}}
+Content-Type: application/json
+
+{
+    "accion": "borrar",
+    "comentario": "x"
+}
+
+### Retirar en un reporte de usuario (400)
+POST {{baseUrl}}/moderacion/reportes/3/accion
+Authorization: Bearer {{tokenMod}}
+Content-Type: application/json
+
+{
+    "accion": "retirar",
+    "comentario": "x"
+}
+
+### Sin comentario (400)
+POST {{baseUrl}}/moderacion/reportes/2/accion
+Authorization: Bearer {{tokenMod}}
+Content-Type: application/json
+
+{
+    "accion": "mantener"
+}

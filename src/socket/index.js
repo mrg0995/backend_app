@@ -60,3 +60,13 @@ export const iniciarSocket = (server) => {
 export const emitirAUsuario = (idUsuario, evento, datos) => {
     io.to(salaUsuario(idUsuario)).emit(evento, datos);
 };
+
+/**
+ * Cierra todas las conexiones de un usuario (por ejemplo, al bloquearlo).
+ * Si intenta reconectar, io.use lo rechaza porque ya está bloqueado.
+ *
+ * @param {number} idUsuario
+ */
+export const desconectarUsuario = (idUsuario) => {
+    io.in(salaUsuario(idUsuario)).disconnectSockets(true);
+};

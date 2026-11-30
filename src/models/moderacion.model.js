@@ -1,4 +1,5 @@
 import db from '../config/db.js';
+import usuariosModel from './usuarios.model.js';
 
 /**
  * Reporte con los datos que necesita el moderador (el formato de docs/api.md, «Objeto reporte de moderación»).
@@ -152,4 +153,62 @@ const selectHistorial = async (limite = 100) => {
     });
 }
 
-export default { selectByEstado, selectById, selectHistorial };
+/**
+ * Guarda la decisión de un moderador sobre un reporte, todo en una transacción:
+ * 1. Busca los reportes pendientes del mismo destino (este incluido) y los bloquea con FOR UPDATE
+ *    para que otro moderador no pueda decidir a la vez sobre ellos.
+ * 2. Guarda una fila en accion_moderacion por cada uno y los marca como resueltos.
+ * 3. Aplica el efecto de la acción sobre el artículo o el usuario afectado.
+ * Si algo falla, se deshace todo (rollback).
+ *
+ * @param {ReporteModeracion} reporte - El reporte tal como lo carga checkReporte.
+ * @param {'mantener'|'retirar'|'avisar_usuario'|'bloquear_usuario'} accion
+ * @param {string} comentario
+ * @param {number} idModerador
+ * @returns {Promise<number>} Cuántos reportes se han resuelto (0 si este ya no estaba pendiente).
+ */
+const resolver = async (reporte, accion, comentario, idModerador) => {
+    const conexion = await db.getConnection();
+    try {
+        await conexion.beginTransaction();
+
+        const [pendientes] = await conexion.execute(
+            `SELECT id FROM reporte WHERE estado = 'pendiente' AND tipo = ?
+                AND id_articulo <=> ? AND id_usuario_reportado <=> ? AND id_conversacion <=> ? FOR UPDATE`,
+            [reporte.tipo, reporte.id_articulo, reporte.id_usuario_reportado, reporte.id_conversacion]
+        );
+        const ids = pendientes.map((fila) => fila.id);
+
+        if (!ids.includes(reporte.id)) {
+            await conexion.rollback();
+            return 0;
+        }
+
+        for (const idReporte of ids) {
+            await conexion.execute(`INSERT INTO accion_moderacion (id_reporte, id_moderador, accion, comentario) VALUES (?, ?, ?, ?)`, [idReporte, idModerador, accion, comentario]);
+        }
+        const marcas = ids.map(() => '?').join(', ');
+        await conexion.execute(`UPDATE reporte SET estado = 'resuelto' WHERE id IN (${marcas})`, ids);
+
+        if (accion === 'bloquear_usuario') {
+            await usuariosModel.setBloqueado(reporte.afectado.id, true, conexion);
+            await conexion.execute(`UPDATE articulo SET estado = 'retirado' WHERE id_usuario = ? AND estado IN ('publicado', 'en_revision')`, [reporte.afectado.id]);
+        } else if (reporte.tipo === 'articulo') {
+            if (accion === 'retirar') {
+                await conexion.execute(`UPDATE articulo SET estado = 'retirado' WHERE id = ? AND estado IN ('publicado', 'en_revision')`, [reporte.id_articulo]);
+            } else {
+                await conexion.execute(`UPDATE articulo SET estado = 'publicado' WHERE id = ? AND estado = 'en_revision'`, [reporte.id_articulo]);
+            }
+        }
+
+        await conexion.commit();
+        return ids.length;
+    } catch (error) {
+        await conexion.rollback();
+        throw error;
+    } finally {
+        conexion.release();
+    }
+}
+
+export default { selectByEstado, selectById, selectHistorial, resolver };
