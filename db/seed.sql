@@ -138,3 +138,64 @@ INSERT INTO notificacion (id_usuario, tipo, texto, enlace, leida, fecha_creacion
   (@ana,  'cambio_estado', '«Esclava de oro» se ha vendido',                            CONCAT('/articulos/', @esclava), FALSE, NOW() - INTERVAL 4 DAY),
   (@ana,  'mensaje',       'luis_joyas te ha escrito sobre «Pulsera de cuero y plata»',  CONCAT('/mensajes/', @conv1),   TRUE,  NOW() - INTERVAL 3 DAY),
   (@luis, 'mensaje',       'usuario te ha escrito sobre «Collar de perlas cultivadas»', CONCAT('/mensajes/', @conv2),   FALSE, NOW() - INTERVAL 1 DAY);
+
+
+-- ---------------------------------------------------------
+-- Sprint 4 (Mariel): reportes de los tres tipos, pendientes y resueltos
+-- Los artículos 1, 2, 4, 14 y 15 no se tocan: los usan las pruebas de .http y scripts.
+--
+-- Pendientes (para el panel de moderación):
+--   artículo  «Pendientes largos de cristal» (luis) → en_revision, lo reporta usuario
+--   artículo  «Broche vintage de flor» (sara)        → en_revision, lo reporta ana
+--   usuario   sara_joyas, lo reporta usuario
+--   conversación 1 (pulsera, luis ↔ ana), la reporta luis
+-- Resueltos (para el historial y las estadísticas):
+--   artículo  «Alianza de plata» (sara)              → mantener, sigue publicado
+--   artículo  «Anillo ajustable con piedra azul» (ana) → retirar, pasa a retirado
+--   usuario   bloqueado                              → bloquear_usuario
+--   conversación 2 (collar, usuario ↔ luis)          → avisar_usuario
+-- ---------------------------------------------------------
+SET @moderador = (SELECT id FROM usuario WHERE email = 'moderador@test.com');
+SET @bloqueado = (SELECT id FROM usuario WHERE email = 'bloqueado@test.com');
+SET @cristal   = (SELECT id FROM articulo WHERE titulo = 'Pendientes largos de cristal');
+SET @broche    = (SELECT id FROM articulo WHERE titulo = 'Broche vintage de flor');
+SET @alianza   = (SELECT id FROM articulo WHERE titulo = 'Alianza de plata');
+SET @azul      = (SELECT id FROM articulo WHERE titulo = 'Anillo ajustable con piedra azul');
+
+-- Estados de los artículos reportados: pendientes en revisión y uno retirado
+UPDATE articulo SET estado = 'en_revision' WHERE id IN (@cristal, @broche);
+UPDATE articulo SET estado = 'retirado'    WHERE id = @azul;
+
+-- Pendientes
+INSERT INTO reporte (id_denunciante, tipo, id_articulo, id_usuario_reportado, id_conversacion, motivo, estado, fecha_creacion) VALUES
+  (@usuario, 'articulo',     @cristal, NULL,  NULL,   'Las fotos parecen sacadas de una tienda online, no son del artículo.', 'pendiente', NOW() - INTERVAL 5 HOUR),
+  (@ana,     'articulo',     @broche,  NULL,  NULL,   'En la descripción pone que es de oro y en las fotos se ve que es bisutería.', 'pendiente', NOW() - INTERVAL 3 HOUR),
+  (@usuario, 'usuario',      NULL,     @sara, NULL,   'Me pidió pagar por adelantado fuera de la plataforma.', 'pendiente', NOW() - INTERVAL 2 HOUR),
+  (@luis,    'conversacion', NULL,     NULL,  @conv1, 'Mensajes insistentes después de decir que no me interesa.', 'pendiente', NOW() - INTERVAL 1 HOUR);
+
+-- Resueltos, cada uno con su acción de moderación
+INSERT INTO reporte (id_denunciante, tipo, id_articulo, id_usuario_reportado, id_conversacion, motivo, estado, fecha_creacion)
+VALUES (@luis, 'articulo', @alianza, NULL, NULL, 'Creo que el precio es un error.', 'resuelto', NOW() - INTERVAL 6 DAY);
+INSERT INTO accion_moderacion (id_reporte, id_moderador, accion, comentario, fecha_creacion)
+VALUES (LAST_INSERT_ID(), @moderador, 'mantener', 'El precio es correcto: lo ha confirmado la vendedora.', NOW() - INTERVAL 5 DAY);
+
+INSERT INTO reporte (id_denunciante, tipo, id_articulo, id_usuario_reportado, id_conversacion, motivo, estado, fecha_creacion)
+VALUES (@usuario, 'articulo', @azul, NULL, NULL, 'La piedra es de plástico y se anuncia como zafiro.', 'resuelto', NOW() - INTERVAL 4 DAY);
+INSERT INTO accion_moderacion (id_reporte, id_moderador, accion, comentario, fecha_creacion)
+VALUES (LAST_INSERT_ID(), @moderador, 'retirar', 'La descripción no coincide con el artículo.', NOW() - INTERVAL 3 DAY);
+
+INSERT INTO reporte (id_denunciante, tipo, id_articulo, id_usuario_reportado, id_conversacion, motivo, estado, fecha_creacion)
+VALUES (@ana, 'usuario', NULL, @bloqueado, NULL, 'Publica anuncios falsos y no responde.', 'resuelto', NOW() - INTERVAL 10 DAY);
+INSERT INTO accion_moderacion (id_reporte, id_moderador, accion, comentario, fecha_creacion)
+VALUES (LAST_INSERT_ID(), @moderador, 'bloquear_usuario', 'Varios anuncios falsos: cuenta bloqueada.', NOW() - INTERVAL 9 DAY);
+
+INSERT INTO reporte (id_denunciante, tipo, id_articulo, id_usuario_reportado, id_conversacion, motivo, estado, fecha_creacion)
+VALUES (@usuario, 'conversacion', NULL, NULL, @conv2, 'Tono poco respetuoso al negociar el precio.', 'resuelto', NOW() - INTERVAL 2 DAY);
+INSERT INTO accion_moderacion (id_reporte, id_moderador, accion, comentario, fecha_creacion)
+VALUES (LAST_INSERT_ID(), @moderador, 'avisar_usuario', 'Se avisa al vendedor para que mantenga el respeto.', NOW() - INTERVAL 1 DAY);
+
+-- Avisos de moderación a los dueños de los artículos (como los crearía el back)
+INSERT INTO notificacion (id_usuario, tipo, texto, enlace, leida, fecha_creacion) VALUES
+  (@luis, 'moderacion', 'Tu artículo «Pendientes largos de cristal» está en revisión por un reporte', '/mis-articulos', FALSE, NOW() - INTERVAL 5 HOUR),
+  (@sara, 'moderacion', 'Tu artículo «Broche vintage de flor» está en revisión por un reporte',       '/mis-articulos', FALSE, NOW() - INTERVAL 3 HOUR),
+  (@ana,  'moderacion', 'Se ha retirado «Anillo ajustable con piedra azul»: la descripción no coincide con el artículo.', '/mis-articulos', TRUE, NOW() - INTERVAL 3 DAY);

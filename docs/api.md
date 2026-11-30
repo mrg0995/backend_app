@@ -717,6 +717,7 @@ Las crea siempre el back con `crearNotificacion(idUsuario, tipo, texto, enlace)`
 |---|---|---|---|---|
 | Primer mensaje de una conversación | Al vendedor | `mensaje` | usuario te ha escrito sobre «Anillo de plata con circonita» | `/mensajes/:idConversacion` |
 | Un artículo se marca como vendido | A los compradores que tenían conversación sobre él | `cambio_estado` | «Anillo de plata con circonita» se ha vendido | `/articulos/:idArticulo` |
+| Alguien reporta un artículo publicado | Al dueño del artículo | `moderacion` | Tu artículo «Anillo de plata con circonita» está en revisión por un reporte | `/mis-articulos` |
 | Decisión de moderación (sprint 4) | Al dueño del artículo | `moderacion` | Se ha retirado «…»: motivo | `/mis-articulos` |
 
 ## Tiempo real (socket.io)
@@ -745,6 +746,66 @@ Cada usuario entra en su sala (`usuario:<id>`), así que recibe los eventos en t
 
 Para probar los sockets no vale REST Client: hay scripts con `socket.io-client` en `scripts/` (`prueba-socket.mjs` para la conexión y `prueba-mensajes.mjs` para el chat y el aviso del primer mensaje).
 
+## Reportes (Sprint 4)
+
+Cualquier usuario con sesión puede reportar un artículo, a otro usuario o una conversación en la que participa. Los reportes los revisa después un moderador (ver Moderación).
+
+| Método y URL | Qué hace | Quién |
+|---|---|---|
+| `POST /api/reportes` | Reportar un artículo, un usuario o una conversación | Con sesión |
+
+### Objeto reporte
+
+```json
+{
+    "id": 9,
+    "tipo": "articulo",
+    "id_articulo": 13,
+    "id_usuario_reportado": null,
+    "id_conversacion": null,
+    "motivo": "Las fotos parecen sacadas de una tienda online, no son del artículo.",
+    "estado": "pendiente",
+    "fecha_creacion": "2026-11-30T10:00:00.000Z"
+}
+```
+- `tipo`: `articulo`, `usuario` o `conversacion`. Según el tipo, solo uno de los tres ids tiene valor y los otros dos son `null` (lo comprueba la tabla con `chk_reporte_destino`).
+- `estado`: `pendiente` al crearlo; `resuelto` cuando lo resuelve un moderador.
+
+### Reportar
+
+Method: POST
+Url: /api/reportes
+Headers: Authorization: Bearer <token>
+Body (solo va el id que corresponde al tipo):
+```json
+{ "tipo": "articulo", "id_articulo": 13, "motivo": "Las fotos no son del artículo." }
+```
+```json
+{ "tipo": "usuario", "id_usuario_reportado": 7, "motivo": "Me pidió pagar fuera de la plataforma." }
+```
+```json
+{ "tipo": "conversacion", "id_conversacion": 1, "motivo": "Mensajes insistentes." }
+```
+`motivo` es obligatorio, de 255 caracteres como máximo.
+
+Qué pasa al reportar un **artículo publicado**:
+- El reporte se guarda y el artículo pasa a `en_revision` en una **transacción**: si falla una de las dos cosas, no se guarda ninguna.
+- Al estar en revisión deja de salir en la búsqueda y su dueño ya no puede editarlo (409).
+- Al dueño le llega una notificación de tipo `moderacion` (ver «Cuándo se crea una notificación»).
+
+Si el artículo ya estaba `en_revision` o `vendido`, el reporte se guarda igual, pero el estado no cambia.
+
+Al reportar un usuario o una conversación solo se guarda el reporte: no cambia nada más y no se avisa a nadie.
+
+Response (201): el reporte creado.
+
+Errores:
+- 400: el `tipo` no es válido, falta el id que corresponde al tipo (o es un número no válido), llega un id que no corresponde al tipo, o el `motivo` está vacío o pasa de 255 caracteres
+- 401: sin token
+- 403: te reportas a ti, reportas tu propio artículo o una conversación en la que no participas
+- 404: el artículo no existe o no es visible (borrador o retirado), el usuario no existe o está eliminado, o la conversación no existe
+- 409: ya tienes un reporte pendiente sobre ese mismo artículo, usuario o conversación
+
 ## Módulos todavía pendientes
 
 En el código recibido hay routers de Express creados para estos módulos, pero **no contienen endpoints** todavía:
@@ -758,7 +819,7 @@ En el código recibido hay routers de Express creados para estos módulos, pero 
 | Conversaciones | `/api/conversaciones` | Sprint 3: contrato definido arriba |
 | Mensajes | — | Se elimina: los mensajes son `/api/conversaciones/:idConversacion/mensajes` |
 | Notificaciones | `/api/notificaciones` | Sprint 3: contrato definido arriba |
-| Reportes | `/api/reportes` | Router vacío |
+| Reportes | `/api/reportes` | Sprint 4: contrato definido arriba |
 | Moderación | `/api/moderacion` | Router vacío |
 | Administración | `/api/admin` | Router vacío |
 
