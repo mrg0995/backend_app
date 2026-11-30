@@ -324,7 +324,7 @@ Url: /api/articulos
 Headers: -
 
 Parámetros de la URL, todos opcionales:
-- `q`: texto a buscar en el título
+- `q`: texto a buscar en título, descripción y categoría
 - `id_categoria`
 - `precio_min` y `precio_max`
 - `estado_conservacion`
@@ -507,7 +507,597 @@ Errores:
 - 403: la foto es de un artículo que no es tuyo
 - 404: la foto no existe
 
-## Módulos todavía pendientes
+## Mensajería y notificaciones (Sprint 3)
+
+Resumen de las rutas del sprint 3. El detalle de cada una está en las secciones siguientes.
+
+| Método y URL | Qué hace | Quién |
+|---|---|---|
+| `POST /api/conversaciones` | Abrir una conversación sobre un artículo (o recuperar la que ya existe) | Con sesión, no el dueño del artículo |
+| `GET /api/conversaciones` | Bandeja de conversaciones | Con sesión |
+| `GET /api/conversaciones/sin-leer` | Total de mensajes sin leer | Con sesión |
+| `GET /api/conversaciones/:idConversacion` | Una conversación | Participante |
+| `GET /api/conversaciones/:idConversacion/mensajes` | Mensajes de una conversación | Participante |
+| `PATCH /api/conversaciones/:idConversacion/leida` | Marcar como leídos los mensajes recibidos | Participante |
+| `GET /api/notificaciones` | Mis 50 notificaciones más recientes | Con sesión |
+| `GET /api/notificaciones/sin-leer` | Total de notificaciones sin leer | Con sesión |
+| `PATCH /api/notificaciones/:idNotificacion/leida` | Marcar una notificación como leída | Dueño |
+| `PATCH /api/notificaciones/leidas` | Marcar todas como leídas | Con sesión |
+
+Los mensajes **se envían por socket** (evento `mensaje_enviar`), no por REST. Por REST solo se leen.
+
+Notas:
+- No hay `/api/mensajes`: los mensajes cuelgan de su conversación, `/api/conversaciones/:idConversacion/mensajes`. Se quitan `mensajes.routes.js` y su línea en `api.routes.js`.
+- Participante = el comprador o el vendedor de la conversación. Si no lo eres, 403; si la conversación no existe, 404.
+- Solo puede haber una conversación por artículo y comprador (`UNIQUE (id_articulo, id_comprador)`).
+- Nunca se devuelve el email de otro usuario.
+- `/sin-leer` y `/leidas` se registran en el router antes que `/:idConversacion` y `/:idNotificacion`.
+
+## Objetos de mensajería que devuelve la API
+
+**Conversación** (en la bandeja y en el detalle):
+```json
+{
+    "id": 12,
+    "articulo": { "id": 7, "titulo": "Anillo de plata con circonita", "precio": 45, "estado": "publicado", "foto_portada": "/uploads/seed-01.jpg" },
+    "otro_usuario": { "id": 5, "nombre_usuario": "ana_joyas", "foto_url": null },
+    "soy": "comprador",
+    "ultimo_mensaje": { "texto": "¿Sigue disponible?", "id_emisor": 3, "fecha_creacion": "2026-11-24T18:30:00.000Z" },
+    "sin_leer": 2,
+    "fecha_creacion": "2026-11-24T18:30:00.000Z"
+}
+```
+- `otro_usuario` es el vendedor si `soy` es `comprador`, y el comprador si `soy` es `vendedor`.
+- `ultimo_mensaje` es `null` si la conversación todavía no tiene mensajes.
+- `sin_leer` cuenta los mensajes que me han enviado y no he leído.
+
+**Mensaje**:
+```json
+{
+    "id": 41,
+    "id_conversacion": 12,
+    "id_emisor": 3,
+    "texto": "¿Sigue disponible?",
+    "leido": false,
+    "fecha_creacion": "2026-11-24T18:30:00.000Z"
+}
+```
+
+**Notificación**:
+```json
+{
+    "id": 9,
+    "tipo": "mensaje",
+    "texto": "usuario te ha escrito sobre «Anillo de plata con circonita»",
+    "enlace": "/mensajes/12",
+    "leida": false,
+    "fecha_creacion": "2026-11-24T18:30:00.000Z"
+}
+```
+`enlace` es la ruta del front a la que lleva la notificación (puede ser `null`).
+
+Valores posibles de `tipo`: `mensaje`, `cambio_estado`, `moderacion`.
+
+## Conversaciones
+
+### Abrir una conversación
+
+
+Method: POST
+Url: /api/conversaciones
+Headers: Authorization: Bearer <token>
+Body:
+```json
+{ "id_articulo": 7 }
+```
+Es el botón «Contactar con el vendedor». Si ya existe una conversación tuya sobre ese artículo, devuelve esa en lugar de crear otra.
+
+Response (201 si se crea, 200 si ya existía): la conversación (ver [Objetos de mensajería](#objetos-de-mensajería-que-devuelve-la-api)).
+
+Errores:
+- 400: falta `id_articulo` o no es un número
+- 401: sin token
+- 403: el artículo es tuyo
+- 404: el artículo no existe o no está publicado
+
+### Bandeja de conversaciones
+
+Method: GET
+Url: /api/conversaciones
+Headers: Authorization: Bearer <token>
+
+Response (200): array de conversaciones (como comprador y como vendedor), de la que tiene el mensaje más reciente a la más antigua. Cada una con el formato de [Objetos de mensajería](#objetos-de-mensajería-que-devuelve-la-api).
+
+### Total de mensajes sin leer
+
+Method: GET
+Url: /api/conversaciones/sin-leer
+Headers: Authorization: Bearer <token>
+
+Response (200):
+```json
+{ "sin_leer": 3 }
+```
+Es el aviso de la cabecera del front.
+
+### Una conversación
+
+Method: GET
+Url: /api/conversaciones/:idConversacion
+Headers: Authorization: Bearer <token>
+
+Response (200): la conversación (ver [Objetos de mensajería](#objetos-de-mensajería-que-devuelve-la-api)).
+
+Errores:
+- 400: el id de la conversación no es un número
+- 403: no participas en la conversación
+- 404: la conversación no existe
+
+### Mensajes de una conversación
+
+Method: GET
+Url: /api/conversaciones/:idConversacion/mensajes
+Headers: Authorization: Bearer <token>
+
+Response (200): array de mensajes, del más antiguo al más reciente. Cada uno con el formato de [Objetos de mensajería](#objetos-de-mensajería-que-devuelve-la-api).
+
+Errores:
+- 400: el id de la conversación no es un número
+- 403: no participas en la conversación
+- 404: la conversación no existe
+
+### Marcar una conversación como leída
+
+Method: PATCH
+Url: /api/conversaciones/:idConversacion/leida
+Headers: Authorization: Bearer <token>
+
+Marca como leídos los mensajes que te ha enviado la otra persona. Los tuyos no se tocan.
+
+Response (200):
+```json
+{ "message": "Conversación marcada como leída" }
+```
+
+Errores:
+- 400: el id de la conversación no es un número
+- 403: no participas en la conversación
+- 404: la conversación no existe
+
+## Notificaciones
+
+### Mis notificaciones
+
+Method: GET
+Url: /api/notificaciones
+Headers: Authorization: Bearer <token>
+
+Response (200): array con las 50 notificaciones más recientes, de la más nueva a la más antigua. Cada una con el formato de [Objetos de mensajería](#objetos-de-mensajería-que-devuelve-la-api).
+
+### Total de notificaciones sin leer
+
+Method: GET
+Url: /api/notificaciones/sin-leer
+Headers: Authorization: Bearer <token>
+
+Response (200):
+```json
+{ "sin_leer": 2 }
+```
+
+### Marcar una notificación como leída
+
+Method: PATCH
+Url: /api/notificaciones/:idNotificacion/leida
+Headers: Authorization: Bearer <token>
+
+Response (200): la notificación actualizada (ver [Objetos de mensajería](#objetos-de-mensajería-que-devuelve-la-api)).
+
+Errores:
+- 400: el id de la notificación no es un número
+- 403: la notificación no es tuya
+- 404: la notificación no existe
+
+### Marcar todas como leídas
+
+Method: PATCH
+Url: /api/notificaciones/leidas
+Headers: Authorization: Bearer <token>
+
+Response (200):
+```json
+{ "message": "Notificaciones marcadas como leídas" }
+```
+
+### Cuándo se crea una notificación
+
+Las crea siempre el back con `crearNotificacion(idUsuario, tipo, texto, enlace)` (`src/socket/notificaciones.js`): la guarda en la tabla `notificacion` y se la envía al usuario con el evento `notificacion_nueva`.
+
+| Cuándo | A quién | `tipo` | `texto` (ejemplo) | `enlace` |
+|---|---|---|---|---|
+| Primer mensaje de una conversación | Al vendedor | `mensaje` | usuario te ha escrito sobre «Anillo de plata con circonita» | `/mensajes/:idConversacion` |
+| Un artículo se marca como vendido | A los compradores que tenían conversación sobre él | `cambio_estado` | «Anillo de plata con circonita» se ha vendido | `/articulos/:idArticulo` |
+| Alguien reporta un artículo publicado | Al dueño del artículo | `moderacion` | Tu artículo «Anillo de plata con circonita» está en revisión por un reporte | `/mis-articulos` |
+| Decisión de moderación | Al afectado (dueño del artículo, usuario reportado o el otro participante de la conversación) | `moderacion` | Se ha retirado «Anillo de plata con circonita»: la descripción no coincide | `/mis-articulos` en artículos, `null` en los demás |
+
+## Tiempo real (socket.io)
+
+El servidor de sockets está en el mismo puerto que la API: `http://localhost:3000`. Solo acepta conexiones de `http://localhost:4200`.
+
+**Conectarse** (con el token del login):
+```js
+import { io } from 'socket.io-client';
+const socket = io('http://localhost:3000', { auth: { token } });
+```
+Si el token falta, no es válido o el usuario está bloqueado, la conexión falla con `connect_error` y uno de estos mensajes: `Debes iniciar sesión`, `La sesión no es válida o ha caducado`, `Usuario no válido`.
+
+Cada usuario entra en su sala (`usuario:<id>`), así que recibe los eventos en todas sus pestañas abiertas.
+
+**Eventos** (nombres en `src/socket/events.js`):
+
+| Evento | Dirección | Datos | Cuándo |
+|---|---|---|---|
+| `mensaje_enviar` | Front → back | `{ "id_conversacion": 12, "texto": "¿Sigue disponible?" }` | Al enviar un mensaje |
+| `mensaje_nuevo` | Back → front | El mensaje guardado | A los dos participantes, también a quien lo envía |
+| `error_mensaje` | Back → front | `{ "message": "...", "id_conversacion": 12 }` | Solo a quien lo envía, si no se ha podido guardar |
+| `notificacion_nueva` | Back → front | La notificación | Al usuario de la notificación |
+
+`mensaje_enviar` falla con `error_mensaje` si el texto está vacío o tiene más de 1000 caracteres, si la conversación no existe o si no participas en ella.
+
+Para probar los sockets no vale REST Client: hay scripts con `socket.io-client` en `scripts/` (`prueba-socket.mjs` para la conexión y `prueba-mensajes.mjs` para el chat y el aviso del primer mensaje).
+
+## Reportes (Sprint 4)
+
+Cualquier usuario con sesión puede reportar un artículo, a otro usuario o una conversación en la que participa. Los reportes los revisa después un moderador (ver Moderación).
+
+| Método y URL | Qué hace | Quién |
+|---|---|---|
+| `POST /api/reportes` | Reportar un artículo, un usuario o una conversación | Con sesión |
+
+### Objeto reporte
+
+```json
+{
+    "id": 9,
+    "tipo": "articulo",
+    "id_articulo": 13,
+    "id_usuario_reportado": null,
+    "id_conversacion": null,
+    "motivo": "Las fotos parecen sacadas de una tienda online, no son del artículo.",
+    "estado": "pendiente",
+    "fecha_creacion": "2026-11-30T10:00:00.000Z"
+}
+```
+- `tipo`: `articulo`, `usuario` o `conversacion`. Según el tipo, solo uno de los tres ids tiene valor y los otros dos son `null` (lo comprueba la tabla con `chk_reporte_destino`).
+- `estado`: `pendiente` al crearlo; `resuelto` cuando lo resuelve un moderador.
+
+### Reportar
+
+Method: POST
+Url: /api/reportes
+Headers: Authorization: Bearer <token>
+Body (solo va el id que corresponde al tipo):
+```json
+{ "tipo": "articulo", "id_articulo": 13, "motivo": "Las fotos no son del artículo." }
+```
+```json
+{ "tipo": "usuario", "id_usuario_reportado": 7, "motivo": "Me pidió pagar fuera de la plataforma." }
+```
+```json
+{ "tipo": "conversacion", "id_conversacion": 1, "motivo": "Mensajes insistentes." }
+```
+`motivo` es obligatorio, de 255 caracteres como máximo.
+
+Qué pasa al reportar un **artículo publicado**:
+- El reporte se guarda y el artículo pasa a `en_revision` en una **transacción**: si falla una de las dos cosas, no se guarda ninguna.
+- Al estar en revisión deja de salir en la búsqueda y su dueño ya no puede editarlo (409).
+- Al dueño le llega una notificación de tipo `moderacion` (ver «Cuándo se crea una notificación»).
+
+Si el artículo ya estaba `en_revision` o `vendido`, el reporte se guarda igual, pero el estado no cambia.
+
+Al reportar un usuario o una conversación solo se guarda el reporte: no cambia nada más y no se avisa a nadie.
+
+Response (201): el reporte creado.
+
+Errores:
+- 400: el `tipo` no es válido, falta el id que corresponde al tipo (o es un número no válido), llega un id que no corresponde al tipo, o el `motivo` está vacío o pasa de 255 caracteres
+- 401: sin token
+- 403: te reportas a ti, reportas tu propio artículo o una conversación en la que no participas
+- 404: el artículo no existe o no es visible (borrador o retirado), el usuario no existe o está eliminado, o la conversación no existe
+- 409: ya tienes un reporte pendiente sobre ese mismo artículo, usuario o conversación
+
+## Moderación (Sprint 4)
+
+El moderador revisa los reportes pendientes, decide qué hacer con cada uno y consulta el historial de decisiones. Todas las rutas necesitan `Authorization: Bearer <token>` y rol `moderador` o `administrador`: sin token devuelven 401 y con otro rol, 403.
+
+| Método y URL | Qué hace | Quién |
+|---|---|---|
+| `GET /api/moderacion/reportes?estado=pendiente` | Reportes pendientes o resueltos | Moderador o admin |
+| `GET /api/moderacion/reportes/:idReporte` | Un reporte con todos sus datos | Moderador o admin |
+| `POST /api/moderacion/reportes/:idReporte/accion` | Decidir sobre un reporte | Moderador o admin |
+| `GET /api/moderacion/historial` | Decisiones tomadas, de la más reciente a la más antigua | Moderador o admin |
+
+### Objeto reporte de moderación
+
+Es el [objeto reporte](#objeto-reporte) con más datos para que el moderador pueda decidir sin hacer más peticiones:
+
+```json
+{
+    "id": 9,
+    "tipo": "articulo",
+    "id_articulo": 13,
+    "id_usuario_reportado": null,
+    "id_conversacion": null,
+    "motivo": "Las fotos parecen sacadas de una tienda online, no son del artículo.",
+    "estado": "pendiente",
+    "fecha_creacion": "2026-11-30T10:00:00.000Z",
+    "denunciante": { "id": 3, "nombre_usuario": "usuario" },
+    "destino": {
+        "articulo": { "id": 13, "titulo": "Pendientes largos de cristal", "estado": "en_revision", "foto_portada": "/uploads/seed-13.jpg" }
+    },
+    "afectado": { "id": 6, "nombre_usuario": "luis_joyas", "bloqueado": false },
+    "otros_pendientes": 0,
+    "accion": null
+}
+```
+
+- `destino` lleva una sola clave según el `tipo`:
+  - `articulo`: `{ "articulo": { "id", "titulo", "estado", "foto_portada" } }`
+  - `usuario`: `{ "usuario": { "id", "nombre_usuario", "foto_url" } }`
+  - `conversacion`: `{ "conversacion": { "id", "articulo": { "id", "titulo" }, "comprador": { "id", "nombre_usuario" }, "vendedor": { "id", "nombre_usuario" } } }`
+- `afectado` es el usuario al que le afecta la decisión (al que se avisa o se bloquea):
+  - artículo: su dueño
+  - usuario: el usuario reportado
+  - conversación: el participante que **no** ha hecho el reporte
+- `otros_pendientes`: cuántos reportes pendientes más hay sobre el mismo artículo, usuario o conversación (se resuelven todos con la misma decisión).
+- `accion` es `null` si está pendiente. Si está resuelto:
+
+```json
+"accion": {
+    "id": 4,
+    "accion": "retirar",
+    "comentario": "La descripción no coincide con el artículo.",
+    "moderador": { "id": 2, "nombre_usuario": "moderador" },
+    "fecha_creacion": "2026-11-27T10:00:00.000Z"
+}
+```
+
+Nunca se devuelve el email de ningún usuario.
+
+### Listar reportes
+
+Method: GET
+Url: /api/moderacion/reportes?estado=pendiente
+Headers: Authorization: Bearer <token>
+
+- `estado`: `pendiente` (por defecto) o `resuelto`.
+- Pendientes: del más antiguo al más reciente (se atienden por orden de llegada).
+- Resueltos: del más reciente al más antiguo.
+
+Response (200): array de reportes con el formato de [Objeto reporte de moderación](#objeto-reporte-de-moderación).
+
+Errores:
+- 400: `estado` no es `pendiente` ni `resuelto`
+
+### Un reporte
+
+Method: GET
+Url: /api/moderacion/reportes/:idReporte
+Headers: Authorization: Bearer <token>
+
+Response (200): el reporte con el formato de [Objeto reporte de moderación](#objeto-reporte-de-moderación). Si es de tipo `conversacion`, lleva además `mensajes`: los mensajes de la conversación, del más antiguo al más reciente, con el formato del [objeto mensaje](#objetos-de-mensajería-que-devuelve-la-api).
+
+Errores:
+- 400: el id no es un número
+- 404: el reporte no existe
+
+### Decidir sobre un reporte
+
+Method: POST
+Url: /api/moderacion/reportes/:idReporte/accion
+Headers: Authorization: Bearer <token>
+Body:
+```json
+{ "accion": "retirar", "comentario": "La descripción no coincide con el artículo." }
+```
+
+- `accion`: `mantener`, `retirar`, `avisar_usuario` o `bloquear_usuario`. `retirar` solo vale para reportes de tipo `articulo`.
+- `comentario`: obligatorio, de 1000 caracteres como máximo. Se guarda en el historial y es el texto que le llega al afectado en el aviso.
+
+Qué hace cada acción:
+
+| `accion` | Artículo | Usuario o conversación | Aviso al afectado |
+|---|---|---|---|
+| `mantener` | Si estaba `en_revision`, vuelve a `publicado` | Nada | Solo en artículos: «Tu artículo «…» vuelve a estar publicado» |
+| `retirar` | Pasa a `retirado` | — (400) | «Se ha retirado «…»: comentario» |
+| `avisar_usuario` | Si estaba `en_revision`, vuelve a `publicado` | Nada | «Aviso de moderación: comentario» |
+| `bloquear_usuario` | Se bloquea al afectado | Se bloquea al afectado | «Tu cuenta ha sido bloqueada: comentario» |
+
+Al bloquear a un usuario: `bloqueado = true` (`setBloqueado`), sus artículos `publicado` y `en_revision` pasan a `retirado`, y si está conectado se le cierra el socket. Ya no puede entrar (el login da 403).
+
+Todo va en una **transacción**: se guarda la acción, se marcan como `resuelto` **todos** los reportes pendientes del mismo artículo, usuario o conversación (cada uno con su fila en `accion_moderacion`, con la misma acción y comentario) y se aplica el efecto. Si algo falla, no se guarda nada. El aviso al afectado (tipo `moderacion`, enlace `/mis-articulos` en artículos y `null` en los demás) se envía cuando la transacción ha terminado bien.
+
+Response (201):
+```json
+{
+    "message": "Decisión guardada",
+    "resueltos": 2,
+    "reporte": { "...": "el reporte ya resuelto, con el formato de Objeto reporte de moderación" }
+}
+```
+`resueltos` es el número de reportes que se han cerrado con esta decisión (este y los otros pendientes del mismo destino).
+
+Errores:
+- 400: el id no es un número, `accion` no es válida, `retirar` en un reporte que no es de un artículo, o falta el `comentario`, está vacío o pasa de 1000 caracteres
+- 403: el reporte lo hiciste tú, o el afectado eres tú
+- 404: el reporte no existe
+- 409: el reporte ya está resuelto, o se intenta bloquear a un moderador o administrador
+
+### Historial
+
+Method: GET
+Url: /api/moderacion/historial
+Headers: Authorization: Bearer <token>
+
+Response (200): array con las 100 decisiones más recientes:
+```json
+[
+    {
+        "id": 4,
+        "accion": "retirar",
+        "comentario": "La descripción no coincide con el artículo.",
+        "fecha_creacion": "2026-11-27T10:00:00.000Z",
+        "moderador": { "id": 2, "nombre_usuario": "moderador" },
+        "reporte": {
+            "id": 6,
+            "tipo": "articulo",
+            "motivo": "La piedra es de plástico y se anuncia como zafiro.",
+            "destino": { "articulo": { "id": 12, "titulo": "Anillo ajustable con piedra azul", "estado": "retirado", "foto_portada": "/uploads/seed-12.jpg" } },
+            "afectado": { "id": 5, "nombre_usuario": "ana_joyas", "bloqueado": false }
+        }
+    }
+]
+
+## Administración de usuarios (Sprint 4)
+
+Todas las rutas requieren `Authorization: Bearer <token>` y rol `administrador`. Sin token devuelven 401; con un rol sin permiso, 403. Nunca se devuelve `password_hash`.
+
+| Método y URL | Qué hace | Quién |
+|---|---|---|
+| `GET /api/admin/usuarios` | Listar usuarios con búsqueda, filtros y paginación | Administrador |
+| `PATCH /api/admin/usuarios/:idUsuario/rol` | Cambiar el rol de un usuario | Administrador |
+| `PATCH /api/admin/usuarios/:idUsuario/bloqueo` | Bloquear o desbloquear un usuario | Administrador |
+| `DELETE /api/admin/usuarios/:idUsuario` | Borrado lógico de un usuario (`eliminado = true`) | Administrador |
+
+### Listar usuarios
+
+Method: GET
+Url: /api/admin/usuarios
+Headers: Authorization: Bearer <token>
+
+Parámetros de la URL, todos opcionales:
+- `q`: texto a buscar en `nombre_usuario` o `email`
+- `rol`: `usuario`, `moderador` o `administrador`
+- `bloqueado`: `true` o `false`
+- `eliminado`: `true` o `false` (por defecto no se muestran los usuarios eliminados salvo que se filtre explícitamente por ellos)
+- `pagina`: entero desde 1 (por defecto `1`)
+- `por_pagina`: por defecto `12`, máximo `48`
+
+Response (200):
+```json
+{
+    "usuarios": [
+        {
+            "id": 3,
+            "nombre_usuario": "usuario",
+            "email": "usuario@test.com",
+            "rol": "usuario",
+            "bloqueado": false,
+            "eliminado": false,
+            "foto_url": null,
+            "ubicacion": "Sevilla",
+            "fecha_creacion": "2026-11-16T10:00:00.000Z"
+        }
+    ],
+    "total": 15,
+    "pagina": 1,
+    "por_pagina": 12
+}
+```
+
+Errores:
+- 400: algún parámetro de filtro o paginación no es válido
+- 401: sin token o token no válido
+- 403: el usuario no tiene rol `administrador`
+
+### Cambiar rol de un usuario
+
+Method: PATCH
+Url: /api/admin/usuarios/:idUsuario/rol
+Headers: Authorization: Bearer <token>
+Body:
+```json
+{ "rol": "moderador" }
+```
+
+Valores permitidos para `rol`: `usuario`, `moderador`, `administrador`.
+
+Response (200):
+```json
+{
+    "message": "Rol actualizado",
+    "usuario": {
+        "id": 3,
+        "nombre_usuario": "usuario",
+        "email": "usuario@test.com",
+        "rol": "moderador",
+        "bloqueado": false,
+        "eliminado": false
+    }
+}
+```
+
+Errores:
+- 400: `idUsuario` no es un número válido o `rol` no es válido
+- 401: sin token o token no válido
+- 403: el usuario no tiene rol `administrador`
+- 404: el usuario no existe o está eliminado
+- 409: el administrador intenta quitarse o cambiarse su propio rol
+
+### Bloquear o desbloquear un usuario
+
+Method: PATCH
+Url: /api/admin/usuarios/:idUsuario/bloqueo
+Headers: Authorization: Bearer <token>
+Body:
+```json
+{ "bloqueado": true }
+```
+
+Response (200):
+```json
+{
+    "message": "Estado de bloqueo actualizado",
+    "usuario": {
+        "id": 3,
+        "nombre_usuario": "usuario",
+        "email": "usuario@test.com",
+        "rol": "usuario",
+        "bloqueado": true,
+        "eliminado": false
+    }
+}
+```
+
+Errores:
+- 400: `idUsuario` no es un número válido o `bloqueado` no es booleano
+- 401: sin token o token no válido
+- 403: el usuario no tiene rol `administrador`
+- 404: el usuario no existe o está eliminado
+- 409: el administrador intenta bloquearse a sí mismo
+
+### Borrar un usuario (borrado lógico)
+
+Method: DELETE
+Url: /api/admin/usuarios/:idUsuario
+Headers: Authorization: Bearer <token>
+
+Marca al usuario como `eliminado = true`. Un usuario eliminado no puede iniciar sesión (el login devuelve 403) y no aparece en la lista salvo que se filtre por él.
+
+Response (200):
+```json
+{ "message": "Usuario eliminado" }
+```
+
+Errores:
+- 400: `idUsuario` no es un número válido
+- 401: sin token o token no válido
+- 403: el usuario no tiene rol `administrador`
+- 404: el usuario no existe o ya está eliminado
+- 409: el administrador intenta borrarse a sí mismo
+```
+
+### Módulos todavía pendientes
 
 En el código recibido hay routers de Express creados para estos módulos, pero **no contienen endpoints** todavía:
 
@@ -517,12 +1107,12 @@ En el código recibido hay routers de Express creados para estos módulos, pero 
 | Categorías | `/api/categorias` | Sprint 2: contrato definido arriba |
 | Fotos de artículos | `/api/fotos` | Sprint 2: contrato definido arriba |
 | Búsqueda | — | Se elimina: la búsqueda es `GET /api/articulos` con filtros |
-| Conversaciones | `/api/conversaciones` | Router vacío |
-| Mensajes | `/api/mensajes` | Router vacío |
-| Notificaciones | `/api/notificaciones` | Router vacío |
-| Reportes | `/api/reportes` | Router vacío |
-| Moderación | `/api/moderacion` | Router vacío |
-| Administración | `/api/admin` | Router vacío |
+| Conversaciones | `/api/conversaciones` | Sprint 3: contrato definido arriba |
+| Mensajes | — | Se elimina: los mensajes son `/api/conversaciones/:idConversacion/mensajes` |
+| Notificaciones | `/api/notificaciones` | Sprint 3: contrato definido arriba |
+| Reportes | `/api/reportes` | Sprint 4: contrato definido arriba |
+| Moderación | `/api/moderacion` | Sprint 4: contrato definido arriba |
+| Administración | `/api/admin` | Sprint 4: contrato definido arriba |
 
 Cuando cada responsable implemente un endpoint, añadirá en este documento **Method, Url, Headers, Body, Response y Errores**, igual que los ejemplos de Auth y Usuarios. No hay que inventar rutas ni respuestas mientras sigan pendientes.
 
@@ -547,3 +1137,67 @@ curl http://localhost:3000/api/usuarios/perfil \
 También hay cuentas sembradas para `moderador@test.com` y `admin@test.com` (misma contraseña de pruebas). El registro público crea usuarios con rol `usuario`; los otros dos roles se prueban con las cuentas de `db/seed.sql`.
 
 El script `scripts/smoke-api.mjs` automatiza estas llamadas cuando se dispone de MySQL y el servidor en marcha.
+
+## Notas de implementación: búsqueda (Sprint 2, Adel)
+
+**Method:** GET
+**Url:** `/api/articulos`
+**Headers:** no requiere sesión
+**Body:** ninguno
+
+La ruta permite listar únicamente los artículos con `estado = 'publicado'`.
+Está montada en `articulos.routes.js`, no existe una ruta separada `/api/busqueda`.
+
+| Parámetro | Tipo y valores admitidos | Por defecto |
+| --- | --- | --- |
+| `q` | Texto de hasta 120 caracteres; máximo 10 palabras | Sin filtro |
+| `id_categoria` | Entero positivo | Sin filtro |
+| `precio_min` / `precio_max` | Números entre 0 y 99999999.99, con hasta 2 decimales | Sin filtro |
+| `estado_conservacion` | `nuevo`, `como_nuevo`, `buen_estado`, `aceptable` | Sin filtro |
+| `ubicacion` | Texto de hasta 100 caracteres | Sin filtro |
+| `id_vendedor` | Entero positivo | Sin filtro |
+| `orden` | `recientes`, `precio_asc`, `precio_desc` | `recientes` |
+| `pagina` | Entero de 1 a 1000000 | 1 |
+| `por_pagina` | Entero de 1 a 48 | 12 |
+
+Las palabras de `q` se buscan en **título, descripción y nombre de categoría**.
+Para hacer coincidir algunos plurales se quita `es` o `s` al final de cada palabra:
+`collares` busca `collar` y `anillos` busca `anillo`.
+Si se buscan varias palabras, el artículo debe coincidir con todas ellas (pueden estar en distintos campos).
+
+La búsqueda usa parámetros SQL (`?`) para todos los datos del usuario.
+El orden se elige únicamente entre tres columnas predefinidas, nunca con texto libre.
+Los resultados con el mismo precio se ordenan también por id, para que la paginación sea estable.
+
+**Response (200):**
+```json
+{
+  "articulos": [
+    {
+      "id": 1,
+      "titulo": "Anillo de plata con circonita",
+      "precio": 45,
+      "estado_conservacion": "como_nuevo",
+      "estado": "publicado",
+      "ubicacion": "Madrid",
+      "foto_portada": "/uploads/seed-01.jpg",
+      "vendedor": { "id": 5, "nombre_usuario": "ana_joyas" }
+    }
+  ],
+  "total": 1,
+  "pagina": 1,
+  "por_pagina": 12
+}
+```
+`precio` se envía como número, no como cadena. Si no hay resultados, `articulos` es un array vacío y `total` es 0.
+
+**Errores:**
+- 400: cualquier filtro inválido, por ejemplo `orden=otro`, `pagina=0`, `por_pagina=49`, `precio_min=abc`, valores duplicados o `precio_min > precio_max`.
+- 500: error interno o de base de datos (manejado por Express).
+
+**Fotos de artículos:** se permiten **5 imágenes como máximo por artículo**, de **2 MB cada una**.
+Formatos: JPG, PNG y WEBP; campo del formulario: `fotos`.
+Las imágenes de muestra del seed se guardan en `db/fotos-seed/`; para mostrarlas se copian a `uploads/` siguiendo el README.
+
+Para probar los filtros y sus errores, usar `requests/busqueda.http`.
+Para el recorrido completo (crear borrador → subir foto → publicar → buscar → detalle → vender → borrar), usar las rutas documentadas en Artículos y Fotos y una base de datos de prueba.

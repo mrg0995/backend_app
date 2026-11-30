@@ -109,4 +109,21 @@ const updateFoto = async (id, foto_url) => {
     return result;
 }
 
-export default {selectById, selectByEmail, selectByNombreUsuario, insert, update, updateFoto};
+/**
+ * Bloquea o desbloquea a un usuario.
+ * La usan la moderación (bloquear_usuario) y el admin (PATCH /api/admin/usuarios/:idUsuario/bloqueo).
+ * @param {number} id - Id del usuario.
+ * @param {boolean} bloqueado - true para bloquear, false para desbloquear.
+ * @param {import('mysql2/promise').Pool | import('mysql2/promise').PoolConnection} [conexion=db]
+ *   Conexión con la que se ejecuta. Dentro de una transacción se le pasa la conexión de la transacción.
+ * @returns {Promise<import('mysql2').ResultSetHeader>} Resultado del update.
+ */
+const setBloqueado = async (id, bloqueado, conexion = db) => {
+    const [result] = await conexion.execute(
+        `UPDATE usuario SET bloqueado = ? WHERE id = ?`,
+        [bloqueado, id]
+    );
+    return result;
+}
+
+export default {selectById, selectByEmail, selectByNombreUsuario, insert, update, updateFoto, setBloqueado};
