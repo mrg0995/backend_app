@@ -718,7 +718,7 @@ Las crea siempre el back con `crearNotificacion(idUsuario, tipo, texto, enlace)`
 | Primer mensaje de una conversación | Al vendedor | `mensaje` | usuario te ha escrito sobre «Anillo de plata con circonita» | `/mensajes/:idConversacion` |
 | Un artículo se marca como vendido | A los compradores que tenían conversación sobre él | `cambio_estado` | «Anillo de plata con circonita» se ha vendido | `/articulos/:idArticulo` |
 | Alguien reporta un artículo publicado | Al dueño del artículo | `moderacion` | Tu artículo «Anillo de plata con circonita» está en revisión por un reporte | `/mis-articulos` |
-| Decisión de moderación (sprint 4) | Al dueño del artículo | `moderacion` | Se ha retirado «…»: motivo | `/mis-articulos` |
+| Decisión de moderación | Al afectado (dueño del artículo, usuario reportado o el otro participante de la conversación) | `moderacion` | Se ha retirado «Anillo de plata con circonita»: la descripción no coincide | `/mis-articulos` en artículos, `null` en los demás |
 
 ## Tiempo real (socket.io)
 
@@ -806,6 +806,159 @@ Errores:
 - 404: el artículo no existe o no es visible (borrador o retirado), el usuario no existe o está eliminado, o la conversación no existe
 - 409: ya tienes un reporte pendiente sobre ese mismo artículo, usuario o conversación
 
+## Moderación (Sprint 4)
+
+El moderador revisa los reportes pendientes, decide qué hacer con cada uno y consulta el historial de decisiones. Todas las rutas necesitan `Authorization: Bearer <token>` y rol `moderador` o `administrador`: sin token devuelven 401 y con otro rol, 403.
+
+| Método y URL | Qué hace | Quién |
+|---|---|---|
+| `GET /api/moderacion/reportes?estado=pendiente` | Reportes pendientes o resueltos | Moderador o admin |
+| `GET /api/moderacion/reportes/:idReporte` | Un reporte con todos sus datos | Moderador o admin |
+| `POST /api/moderacion/reportes/:idReporte/accion` | Decidir sobre un reporte | Moderador o admin |
+| `GET /api/moderacion/historial` | Decisiones tomadas, de la más reciente a la más antigua | Moderador o admin |
+
+### Objeto reporte de moderación
+
+Es el [objeto reporte](#objeto-reporte) con más datos para que el moderador pueda decidir sin hacer más peticiones:
+
+```json
+{
+    "id": 9,
+    "tipo": "articulo",
+    "id_articulo": 13,
+    "id_usuario_reportado": null,
+    "id_conversacion": null,
+    "motivo": "Las fotos parecen sacadas de una tienda online, no son del artículo.",
+    "estado": "pendiente",
+    "fecha_creacion": "2026-11-30T10:00:00.000Z",
+    "denunciante": { "id": 3, "nombre_usuario": "usuario" },
+    "destino": {
+        "articulo": { "id": 13, "titulo": "Pendientes largos de cristal", "estado": "en_revision", "foto_portada": "/uploads/seed-13.jpg" }
+    },
+    "afectado": { "id": 6, "nombre_usuario": "luis_joyas", "bloqueado": false },
+    "otros_pendientes": 0,
+    "accion": null
+}
+```
+
+- `destino` lleva una sola clave según el `tipo`:
+  - `articulo`: `{ "articulo": { "id", "titulo", "estado", "foto_portada" } }`
+  - `usuario`: `{ "usuario": { "id", "nombre_usuario", "foto_url" } }`
+  - `conversacion`: `{ "conversacion": { "id", "articulo": { "id", "titulo" }, "comprador": { "id", "nombre_usuario" }, "vendedor": { "id", "nombre_usuario" } } }`
+- `afectado` es el usuario al que le afecta la decisión (al que se avisa o se bloquea):
+  - artículo: su dueño
+  - usuario: el usuario reportado
+  - conversación: el participante que **no** ha hecho el reporte
+- `otros_pendientes`: cuántos reportes pendientes más hay sobre el mismo artículo, usuario o conversación (se resuelven todos con la misma decisión).
+- `accion` es `null` si está pendiente. Si está resuelto:
+
+```json
+"accion": {
+    "id": 4,
+    "accion": "retirar",
+    "comentario": "La descripción no coincide con el artículo.",
+    "moderador": { "id": 2, "nombre_usuario": "moderador" },
+    "fecha_creacion": "2026-11-27T10:00:00.000Z"
+}
+```
+
+Nunca se devuelve el email de ningún usuario.
+
+### Listar reportes
+
+Method: GET
+Url: /api/moderacion/reportes?estado=pendiente
+Headers: Authorization: Bearer <token>
+
+- `estado`: `pendiente` (por defecto) o `resuelto`.
+- Pendientes: del más antiguo al más reciente (se atienden por orden de llegada).
+- Resueltos: del más reciente al más antiguo.
+
+Response (200): array de reportes con el formato de [Objeto reporte de moderación](#objeto-reporte-de-moderación).
+
+Errores:
+- 400: `estado` no es `pendiente` ni `resuelto`
+
+### Un reporte
+
+Method: GET
+Url: /api/moderacion/reportes/:idReporte
+Headers: Authorization: Bearer <token>
+
+Response (200): el reporte con el formato de [Objeto reporte de moderación](#objeto-reporte-de-moderación). Si es de tipo `conversacion`, lleva además `mensajes`: los mensajes de la conversación, del más antiguo al más reciente, con el formato del [objeto mensaje](#objetos-de-mensajería-que-devuelve-la-api).
+
+Errores:
+- 400: el id no es un número
+- 404: el reporte no existe
+
+### Decidir sobre un reporte
+
+Method: POST
+Url: /api/moderacion/reportes/:idReporte/accion
+Headers: Authorization: Bearer <token>
+Body:
+```json
+{ "accion": "retirar", "comentario": "La descripción no coincide con el artículo." }
+```
+
+- `accion`: `mantener`, `retirar`, `avisar_usuario` o `bloquear_usuario`. `retirar` solo vale para reportes de tipo `articulo`.
+- `comentario`: obligatorio, de 1000 caracteres como máximo. Se guarda en el historial y es el texto que le llega al afectado en el aviso.
+
+Qué hace cada acción:
+
+| `accion` | Artículo | Usuario o conversación | Aviso al afectado |
+|---|---|---|---|
+| `mantener` | Si estaba `en_revision`, vuelve a `publicado` | Nada | Solo en artículos: «Tu artículo «…» vuelve a estar publicado» |
+| `retirar` | Pasa a `retirado` | — (400) | «Se ha retirado «…»: comentario» |
+| `avisar_usuario` | Si estaba `en_revision`, vuelve a `publicado` | Nada | «Aviso de moderación: comentario» |
+| `bloquear_usuario` | Se bloquea al afectado | Se bloquea al afectado | «Tu cuenta ha sido bloqueada: comentario» |
+
+Al bloquear a un usuario: `bloqueado = true` (`setBloqueado`), sus artículos `publicado` y `en_revision` pasan a `retirado`, y si está conectado se le cierra el socket. Ya no puede entrar (el login da 403).
+
+Todo va en una **transacción**: se guarda la acción, se marcan como `resuelto` **todos** los reportes pendientes del mismo artículo, usuario o conversación (cada uno con su fila en `accion_moderacion`, con la misma acción y comentario) y se aplica el efecto. Si algo falla, no se guarda nada. El aviso al afectado (tipo `moderacion`, enlace `/mis-articulos` en artículos y `null` en los demás) se envía cuando la transacción ha terminado bien.
+
+Response (201):
+```json
+{
+    "message": "Decisión guardada",
+    "resueltos": 2,
+    "reporte": { "...": "el reporte ya resuelto, con el formato de Objeto reporte de moderación" }
+}
+```
+`resueltos` es el número de reportes que se han cerrado con esta decisión (este y los otros pendientes del mismo destino).
+
+Errores:
+- 400: el id no es un número, `accion` no es válida, `retirar` en un reporte que no es de un artículo, o falta el `comentario`, está vacío o pasa de 1000 caracteres
+- 403: el reporte lo hiciste tú, o el afectado eres tú
+- 404: el reporte no existe
+- 409: el reporte ya está resuelto, o se intenta bloquear a un moderador o administrador
+
+### Historial
+
+Method: GET
+Url: /api/moderacion/historial
+Headers: Authorization: Bearer <token>
+
+Response (200): array con las 100 decisiones más recientes:
+```json
+[
+    {
+        "id": 4,
+        "accion": "retirar",
+        "comentario": "La descripción no coincide con el artículo.",
+        "fecha_creacion": "2026-11-27T10:00:00.000Z",
+        "moderador": { "id": 2, "nombre_usuario": "moderador" },
+        "reporte": {
+            "id": 6,
+            "tipo": "articulo",
+            "motivo": "La piedra es de plástico y se anuncia como zafiro.",
+            "destino": { "articulo": { "id": 12, "titulo": "Anillo ajustable con piedra azul", "estado": "retirado", "foto_portada": "/uploads/seed-12.jpg" } },
+            "afectado": { "id": 5, "nombre_usuario": "ana_joyas", "bloqueado": false }
+        }
+    }
+]
+```
+
 ## Módulos todavía pendientes
 
 En el código recibido hay routers de Express creados para estos módulos, pero **no contienen endpoints** todavía:
@@ -820,7 +973,7 @@ En el código recibido hay routers de Express creados para estos módulos, pero 
 | Mensajes | — | Se elimina: los mensajes son `/api/conversaciones/:idConversacion/mensajes` |
 | Notificaciones | `/api/notificaciones` | Sprint 3: contrato definido arriba |
 | Reportes | `/api/reportes` | Sprint 4: contrato definido arriba |
-| Moderación | `/api/moderacion` | Router vacío |
+| Moderación | `/api/moderacion` | Sprint 4: contrato definido arriba |
 | Administración | `/api/admin` | Router vacío |
 
 Cuando cada responsable implemente un endpoint, añadirá en este documento **Method, Url, Headers, Body, Response y Errores**, igual que los ejemplos de Auth y Usuarios. No hay que inventar rutas ni respuestas mientras sigan pendientes.
