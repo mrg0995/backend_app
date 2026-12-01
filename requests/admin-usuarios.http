@@ -1,0 +1,110 @@
+@baseUrl = http://localhost:3000/api
+@tokenAdmin = {{login_admin.response.body.token}}
+@tokenNoAdmin = {{login_no_admin.response.body.token}}
+
+### Login admin: admin@test.com
+# @name login_admin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "email": "admin@test.com",
+    "password": "12345678"
+}
+
+### Login usuario normal (para probar 403 en rutas de admin)
+# @name login_no_admin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "email": "usuario@test.com",
+    "password": "12345678"
+}
+
+### Error 403: usuario sin rol administrador intenta listar usuarios
+GET {{baseUrl}}/admin/usuarios
+Authorization: Bearer {{tokenNoAdmin}}
+
+### Listar usuarios
+GET {{baseUrl}}/admin/usuarios
+Authorization: Bearer {{tokenAdmin}}
+
+### Listar usuarios con filtros y paginación
+GET {{baseUrl}}/admin/usuarios?q=ana&rol=usuario&bloqueado=false&pagina=1
+Authorization: Bearer {{tokenAdmin}}
+
+### Listar usuarios eliminados
+GET {{baseUrl}}/admin/usuarios?eliminado=true
+Authorization: Bearer {{tokenAdmin}}
+
+### Cambiar rol de un usuario
+PATCH {{baseUrl}}/admin/usuarios/3/rol
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "rol": "moderador"
+}
+
+### Error 400: rol no válido
+PATCH {{baseUrl}}/admin/usuarios/3/rol
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "rol": "invalido"
+}
+
+### Error 409: intentar cambiar mi propio rol (cambia 1 por el id del admin)
+PATCH {{baseUrl}}/admin/usuarios/1/rol
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "rol": "usuario"
+}
+
+### Bloquear usuario
+PATCH {{baseUrl}}/admin/usuarios/3/bloqueo
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "bloqueado": true
+}
+
+### Desbloquear usuario
+PATCH {{baseUrl}}/admin/usuarios/3/bloqueo
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "bloqueado": false
+}
+
+### Error 409: intentar bloquearme a mí mismo (cambia 1 por el id del admin)
+PATCH {{baseUrl}}/admin/usuarios/1/bloqueo
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "bloqueado": true
+}
+
+### Borrado lógico de usuario
+DELETE {{baseUrl}}/admin/usuarios/3
+Authorization: Bearer {{tokenAdmin}}
+
+### Error 409: intentar borrarse a sí mismo (cambia 1 por el id del admin)
+DELETE {{baseUrl}}/admin/usuarios/1
+Authorization: Bearer {{tokenAdmin}}
+
+### Comprobar 403 en login tras borrar lógicamente al usuario
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "usuario@test.com",
+  "password": "12345678"
+}
