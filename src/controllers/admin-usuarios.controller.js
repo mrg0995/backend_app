@@ -1,6 +1,13 @@
 import usuariosModel from '../models/usuarios.model.js';
+import { desconectarUsuario } from '../socket/index.js';
 
 const ROLES_VALIDOS = ['usuario', 'moderador', 'administrador'];
+
+const normalizarUsuario = (u) => ({
+    ...u,
+    bloqueado: Boolean(u.bloqueado),
+    eliminado: Boolean(u.eliminado),
+});
 
 function parsearBooleano(valor) {
     if (valor === undefined || valor === null || valor === '') {
@@ -49,7 +56,10 @@ export const getUsuarios = async (req, res, next) => {
             por_pagina,
         });
 
-        return res.json(resultado);
+        return res.json({
+            ...resultado,
+            usuarios: resultado.usuarios.map(normalizarUsuario),
+        });
     } catch (error) {
         next(error);
     }
@@ -82,7 +92,7 @@ export const patchRolUsuario = async (req, res, next) => {
 
         return res.json({
             message: 'Rol actualizado',
-            usuario: usuarioActualizado,
+            usuario: normalizarUsuario(usuarioActualizado),
         });
     } catch (error) {
         next(error);
@@ -112,11 +122,17 @@ export const patchBloqueoUsuario = async (req, res, next) => {
         }
 
         await usuariosModel.setBloqueado(idUsuario, bloqueado);
+
+        if (bloqueado) {
+            await usuariosModel.retirarArticulosActivosUsuario(idUsuario);
+            desconectarUsuario(idUsuario);
+        }
+
         const usuarioActualizado = await usuariosModel.selectById(idUsuario);
 
         return res.json({
             message: 'Estado de bloqueo actualizado',
-            usuario: usuarioActualizado,
+            usuario: normalizarUsuario(usuarioActualizado),
         });
     } catch (error) {
         next(error);
@@ -141,6 +157,8 @@ export const deleteUsuario = async (req, res, next) => {
         }
 
         await usuariosModel.marcarEliminado(idUsuario);
+        await usuariosModel.retirarArticulosActivosUsuario(idUsuario);
+        desconectarUsuario(idUsuario);
 
         return res.json({ message: 'Usuario eliminado' });
     } catch (error) {

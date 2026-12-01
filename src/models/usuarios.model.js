@@ -1,4 +1,5 @@
 import db from '../config/db.js';
+import { escaparLike } from './busqueda.model.js';
 
 /**
  * Usuario tal como se devuelve al front: todas las columnas menos password_hash.
@@ -9,8 +10,8 @@ import db from '../config/db.js';
  * @property {'usuario'|'moderador'|'administrador'} rol
  * @property {string|null} foto_url - Ruta de la foto de perfil, por ejemplo '/uploads/foto.jpg'.
  * @property {string|null} ubicacion
- * @property {number} bloqueado - 1 si la cuenta está bloqueada, 0 si no.
- * @property {number} eliminado - 1 si la cuenta está eliminada (borrado lógico), 0 si no.
+ * @property {boolean} bloqueado - true si la cuenta está bloqueada, false si no.
+ * @property {boolean} eliminado - true si la cuenta está eliminada (borrado lógico), false si no.
  * @property {Date} fecha_creacion
  */
 
@@ -22,6 +23,15 @@ import db from '../config/db.js';
 /** Columnas que se pueden devolver al front: todas menos password_hash. */
 const COLUMNAS = 'id, nombre_usuario, email, rol, foto_url, ubicacion, bloqueado, eliminado, fecha_creacion';
 
+const formatearUsuario = (fila) => {
+    if (!fila) return null;
+    return {
+        ...fila,
+        bloqueado: Boolean(fila.bloqueado),
+        eliminado: Boolean(fila.eliminado),
+    };
+};
+
 /**
  * Busca un usuario por su id, sin la contraseña.
  * @param {number} id - Id del usuario.
@@ -32,8 +42,8 @@ const selectById = async (id) => {
     if (result.length === 0) {
         return null;
     }
-    return result[0];
-}
+    return formatearUsuario(result[0]);
+};
 
 /**
  * Busca un usuario por su email, CON la contraseña cifrada.
@@ -47,7 +57,7 @@ const selectByEmail = async (email) => {
         return null;
     }
     return result[0];
-}
+};
 
 /**
  * Busca un usuario por su nombre de usuario, sin la contraseña.
@@ -60,8 +70,8 @@ const selectByNombreUsuario = async (nombre_usuario) => {
     if (result.length === 0) {
         return null;
     }
-    return result[0];
-}
+    return formatearUsuario(result[0]);
+};
 
 /**
  * Crea un usuario nuevo con el rol 'usuario'.
@@ -77,7 +87,7 @@ const insert = async (nombre_usuario, email, password_hash, ubicacion) => {
         [nombre_usuario, email, password_hash, ubicacion ?? null]
     );
     return result;
-}
+};
 
 /**
  * Edita los datos del perfil de un usuario.
@@ -87,13 +97,13 @@ const insert = async (nombre_usuario, email, password_hash, ubicacion) => {
  * @param {string} [datos.ubicacion] - Nueva ubicación. Si no llega, se guarda NULL.
  * @returns {Promise<import('mysql2').ResultSetHeader>} Resultado del update: affectedRows es 0 si el usuario no existe.
  */
-const update = async (id, {nombre_usuario, ubicacion}) => {
+const update = async (id, { nombre_usuario, ubicacion }) => {
     const [result] = await db.execute(
         `UPDATE usuario SET nombre_usuario = ?, ubicacion = ? WHERE id = ?`,
         [nombre_usuario, ubicacion ?? null, id]
     );
     return result;
-}
+};
 
 /**
  * Cambia la foto de perfil de un usuario.
@@ -107,7 +117,7 @@ const updateFoto = async (id, foto_url) => {
         [foto_url, id]
     );
     return result;
-}
+};
 
 /**
  * Bloquea o desbloquea a un usuario.
@@ -124,12 +134,19 @@ const setBloqueado = async (id, bloqueado, conexion = db) => {
         [bloqueado, id]
     );
     return result;
-}
+};
 
 /**
- * Lista usuarios para administración con filtros y paginación, sin password_hash.
+ * Lista usuarios para administración con búsqueda, filtros y paginación, sin password_hash.
  */
-const listarAdmin = async ({ q = '', rol = '', bloqueado = '', eliminado = '', pagina = 1, por_pagina = 12 }) => {
+const listarAdmin = async ({
+    q = '',
+    rol = '',
+    bloqueado = '',
+    eliminado = '',
+    pagina = 1,
+    por_pagina = 12,
+}) => {
     const condiciones = [];
     const params = [];
 
@@ -142,7 +159,7 @@ const listarAdmin = async ({ q = '', rol = '', bloqueado = '', eliminado = '', p
 
     if (q) {
         condiciones.push('(nombre_usuario LIKE ? OR email LIKE ?)');
-        const patron = `%${q}%`;
+        const patron = `%${escaparLike(q)}%`;
         params.push(patron, patron);
     }
 
@@ -165,14 +182,13 @@ const listarAdmin = async ({ q = '', rol = '', bloqueado = '', eliminado = '', p
         params
     );
 
-    // LIMIT y OFFSET interpolados como enteros validados para evitar problemas con mysql2 execute
     const [usuarios] = await db.execute(
         `SELECT ${COLUMNAS} FROM usuario ${whereSql} ORDER BY id DESC LIMIT ${limite} OFFSET ${offset}`,
         params
     );
 
     return {
-        usuarios,
+        usuarios: usuarios.map(formatearUsuario),
         total: Number(total),
         pagina: Number(pagina),
         por_pagina: limite,
@@ -193,12 +209,25 @@ const updateRol = async (id, rol) => {
 /**
  * Borrado lógico de un usuario (eliminado = 1).
  */
-const marcarEliminado = async (id) => {
-    const [result] = await db.execute(
+const marcarEliminado = async (id, conexion = db) => {
+    const [result] = await conexion.execute(
         `UPDATE usuario SET eliminado = 1 WHERE id = ?`,
         [id]
     );
     return result;
 };
 
-export default {selectById, selectByEmail, selectByNombreUsuario, insert, update, updateFoto, setBloqueado, listarAdmin, updateRol, marcarEliminado};
+/**
+ * Pasa a estado 'retirado' los artículos en 'publicado' o 'en_revision' del usuario.
+ */
+const retirarArticulosActivosUsuario = async (idUsuario, conexion = db) => {
+    const [result] = await conexion.execute(
+        `UPDATE articulo
+         SET estado = 'retirado'
+         WHERE id_vendedor = ? AND estado IN ('publicado', 'en_revision')`,
+        [idUsuario]
+    );
+    return result;
+};
+
+export default { selectById, selectByEmail, selectByNombreUsuario, insert, update, updateFoto, setBloqueado, listarAdmin, updateRol, marcarEliminado, retirarArticulosActivosUsuario };
