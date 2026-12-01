@@ -126,4 +126,79 @@ const setBloqueado = async (id, bloqueado, conexion = db) => {
     return result;
 }
 
-export default {selectById, selectByEmail, selectByNombreUsuario, insert, update, updateFoto, setBloqueado};
+/**
+ * Lista usuarios para administración con filtros y paginación, sin password_hash.
+ */
+const listarAdmin = async ({ q = '', rol = '', bloqueado = '', eliminado = '', pagina = 1, por_pagina = 12 }) => {
+    const condiciones = [];
+    const params = [];
+
+    if (eliminado === '' || eliminado === undefined || eliminado === null) {
+        condiciones.push('eliminado = 0');
+    } else {
+        condiciones.push('eliminado = ?');
+        params.push(eliminado ? 1 : 0);
+    }
+
+    if (q) {
+        condiciones.push('(nombre_usuario LIKE ? OR email LIKE ?)');
+        const patron = `%${q}%`;
+        params.push(patron, patron);
+    }
+
+    if (rol) {
+        condiciones.push('rol = ?');
+        params.push(rol);
+    }
+
+    if (bloqueado !== '' && bloqueado !== undefined && bloqueado !== null) {
+        condiciones.push('bloqueado = ?');
+        params.push(bloqueado ? 1 : 0);
+    }
+
+    const whereSql = condiciones.length > 0 ? `WHERE ${condiciones.join(' AND ')}` : '';
+    const limite = Number(por_pagina);
+    const offset = (Number(pagina) - 1) * limite;
+
+    const [[{ total }]] = await db.execute(
+        `SELECT COUNT(*) AS total FROM usuario ${whereSql}`,
+        params
+    );
+
+    // LIMIT y OFFSET interpolados como enteros validados para evitar problemas con mysql2 execute
+    const [usuarios] = await db.execute(
+        `SELECT ${COLUMNAS} FROM usuario ${whereSql} ORDER BY id DESC LIMIT ${limite} OFFSET ${offset}`,
+        params
+    );
+
+    return {
+        usuarios,
+        total: Number(total),
+        pagina: Number(pagina),
+        por_pagina: limite,
+    };
+};
+
+/**
+ * Actualiza el rol de un usuario.
+ */
+const updateRol = async (id, rol) => {
+    const [result] = await db.execute(
+        `UPDATE usuario SET rol = ? WHERE id = ?`,
+        [rol, id]
+    );
+    return result;
+};
+
+/**
+ * Borrado lógico de un usuario (eliminado = 1).
+ */
+const marcarEliminado = async (id) => {
+    const [result] = await db.execute(
+        `UPDATE usuario SET eliminado = 1 WHERE id = ?`,
+        [id]
+    );
+    return result;
+};
+
+export default {selectById, selectByEmail, selectByNombreUsuario, insert, update, updateFoto, setBloqueado, listarAdmin, updateRol, marcarEliminado};
