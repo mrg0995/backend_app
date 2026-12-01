@@ -1,0 +1,192 @@
+@baseUrl = http://localhost:3000/api
+
+# Reportar artículos, usuarios y conversaciones (Sprint 4).
+# Usa el seed recién cargado: si repites las pruebas válidas sin recargarlo,
+# las de 201 darán 409 (ya tienes un reporte pendiente) y el artículo 3 ya estará en revisión.
+# Ejecuta primero los dos logins.
+
+### Login de usuario (el que reporta)
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "email": "usuario@test.com",
+    "password": "12345678"
+}
+
+### Login de ana (para reportar su propio artículo: 403)
+# @name loginAna
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "email": "ana.joyas@test.com",
+    "password": "12345678"
+}
+
+### 1. Sin token (401)
+POST {{baseUrl}}/reportes
+Content-Type: application/json
+
+{
+    "tipo": "articulo",
+    "id_articulo": 3,
+    "motivo": "Las fotos no son del artículo."
+}
+
+### 2. Tipo no válido (400)
+POST {{baseUrl}}/reportes
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: application/json
+
+{
+    "tipo": "otro",
+    "motivo": "x"
+}
+
+### 3. Falta el id del destino (400)
+POST {{baseUrl}}/reportes
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: application/json
+
+{
+    "tipo": "articulo",
+    "motivo": "x"
+}
+
+### 4. Id de otro tipo en el cuerpo (400)
+POST {{baseUrl}}/reportes
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: application/json
+
+{
+    "tipo": "articulo",
+    "id_articulo": 3,
+    "id_usuario_reportado": 5,
+    "motivo": "x"
+}
+
+### 5. Motivo vacío (400)
+POST {{baseUrl}}/reportes
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: application/json
+
+{
+    "tipo": "articulo",
+    "id_articulo": 3,
+    "motivo": "   "
+}
+
+### 6. Artículo que no existe (404)
+POST {{baseUrl}}/reportes
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: application/json
+
+{
+    "tipo": "articulo",
+    "id_articulo": 999,
+    "motivo": "x"
+}
+
+### 7. Artículo en borrador: no es público (404)
+POST {{baseUrl}}/reportes
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: application/json
+
+{
+    "tipo": "articulo",
+    "id_articulo": 15,
+    "motivo": "x"
+}
+
+### 8. Ana reporta su propio artículo (403)
+POST {{baseUrl}}/reportes
+Authorization: Bearer {{loginAna.response.body.token}}
+Content-Type: application/json
+
+{
+    "tipo": "articulo",
+    "id_articulo": 1,
+    "motivo": "x"
+}
+
+### 9. Reportarte a ti mismo (403)
+POST {{baseUrl}}/reportes
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: application/json
+
+{
+    "tipo": "usuario",
+    "id_usuario_reportado": 3,
+    "motivo": "x"
+}
+
+### 10. Conversación en la que no participas (403)
+POST {{baseUrl}}/reportes
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: application/json
+
+{
+    "tipo": "conversacion",
+    "id_conversacion": 1,
+    "motivo": "x"
+}
+
+### 11. Reportar un artículo publicado (201): pasa a en_revision y sara recibe una notificación
+POST {{baseUrl}}/reportes
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: application/json
+
+{
+    "tipo": "articulo",
+    "id_articulo": 3,
+    "motivo": "Las fotos no son del artículo."
+}
+
+### 12. Repetir el mismo reporte (409)
+POST {{baseUrl}}/reportes
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: application/json
+
+{
+    "tipo": "articulo",
+    "id_articulo": 3,
+    "motivo": "Otra vez."
+}
+
+### 13. Reportar un artículo vendido (201): se guarda pero sigue vendido
+POST {{baseUrl}}/reportes
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: application/json
+
+{
+    "tipo": "articulo",
+    "id_articulo": 14,
+    "motivo": "No llegó como en las fotos."
+}
+
+### 14. Reportar a un usuario (201)
+POST {{baseUrl}}/reportes
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: application/json
+
+{
+    "tipo": "usuario",
+    "id_usuario_reportado": 6,
+    "motivo": "Me pidió el pago fuera de la plataforma."
+}
+
+### 15. Reportar una conversación en la que participas (201)
+POST {{baseUrl}}/reportes
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: application/json
+
+{
+    "tipo": "conversacion",
+    "id_conversacion": 2,
+    "motivo": "Insiste mucho y es maleducado."
+}
+
+### 16. El artículo 3 ya no sale en la búsqueda (no debe aparecer el id 3)
+GET {{baseUrl}}/articulos?por_pagina=48
