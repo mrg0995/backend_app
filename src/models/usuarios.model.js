@@ -30,7 +30,7 @@ const formatearUsuario = (fila) => {
         bloqueado: Boolean(fila.bloqueado),
         eliminado: Boolean(fila.eliminado),
     };
-};
+}
 
 /**
  * Busca un usuario por su id, sin la contraseña.
@@ -43,7 +43,7 @@ const selectById = async (id) => {
         return null;
     }
     return formatearUsuario(result[0]);
-};
+}
 
 /**
  * Busca un usuario por su email, CON la contraseña cifrada.
@@ -57,7 +57,7 @@ const selectByEmail = async (email) => {
         return null;
     }
     return result[0];
-};
+}
 
 /**
  * Busca un usuario por su nombre de usuario, sin la contraseña.
@@ -71,7 +71,7 @@ const selectByNombreUsuario = async (nombre_usuario) => {
         return null;
     }
     return formatearUsuario(result[0]);
-};
+}
 
 /**
  * Crea un usuario nuevo con el rol 'usuario'.
@@ -87,7 +87,7 @@ const insert = async (nombre_usuario, email, password_hash, ubicacion) => {
         [nombre_usuario, email, password_hash, ubicacion ?? null]
     );
     return result;
-};
+}
 
 /**
  * Edita los datos del perfil de un usuario.
@@ -103,7 +103,7 @@ const update = async (id, { nombre_usuario, ubicacion }) => {
         [nombre_usuario, ubicacion ?? null, id]
     );
     return result;
-};
+}
 
 /**
  * Cambia la foto de perfil de un usuario.
@@ -117,7 +117,7 @@ const updateFoto = async (id, foto_url) => {
         [foto_url, id]
     );
     return result;
-};
+}
 
 /**
  * Bloquea o desbloquea a un usuario.
@@ -134,7 +134,7 @@ const setBloqueado = async (id, bloqueado, conexion = db) => {
         [bloqueado, id]
     );
     return result;
-};
+}
 
 /**
  * Lista usuarios para administración con búsqueda, filtros y paginación, sin password_hash.
@@ -193,7 +193,7 @@ const listarAdmin = async ({
         pagina: Number(pagina),
         por_pagina: limite,
     };
-};
+}
 
 /**
  * Actualiza el rol de un usuario.
@@ -204,7 +204,7 @@ const updateRol = async (id, rol) => {
         [rol, id]
     );
     return result;
-};
+}
 
 /**
  * Borrado lógico de un usuario (eliminado = 1).
@@ -215,7 +215,7 @@ const marcarEliminado = async (id, conexion = db) => {
         [id]
     );
     return result;
-};
+}
 
 /**
  * Pasa a estado 'retirado' los artículos en 'publicado' o 'en_revision' del usuario.
@@ -224,10 +224,10 @@ const retirarArticulosActivosUsuario = async (idUsuario, conexion = db) => {
     const [result] = await conexion.execute(
         `UPDATE articulo
          SET estado = 'retirado'
-         WHERE id_vendedor = ? AND estado IN ('publicado', 'en_revision')`,
+         WHERE id_usuario = ? AND estado IN ('publicado', 'en_revision')`,
         [idUsuario]
     );
     return result;
-};
+}
 
 export default { selectById, selectByEmail, selectByNombreUsuario, insert, update, updateFoto, setBloqueado, listarAdmin, updateRol, marcarEliminado, retirarArticulosActivosUsuario };
