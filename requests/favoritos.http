@@ -1,0 +1,44 @@
+@baseUrl = http://localhost:3000/api
+@tokenUsuario = {{login_usuario.response.body.token}}
+@tokenSara = {{login_sara.response.body.token}}
+
+### Login usuario@test.com (en el seed tiene 3 favoritos)
+# @name login_usuario
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "email": "usuario@test.com",
+    "password": "12345678"
+}
+
+### Login sara.joyas@test.com (dueña de «Pendientes de aro dorados» y «Alianza de plata»)
+# @name login_sara
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "email": "sara.joyas@test.com",
+    "password": "12345678"
+}
+
+### 1. Sin token (401)
+GET {{baseUrl}}/favoritos
+
+### 2. Mis favoritos (200, 3 artículos del seed, del más reciente al más antiguo)
+GET {{baseUrl}}/favoritos
+Authorization: Bearer {{tokenUsuario}}
+
+### 3. Guardar «Pendientes de aro dorados» (201)
+POST {{baseUrl}}/favoritos/3
+Authorization: Bearer {{tokenUsuario}}
+
+### 4. Guardarlo otra vez (201, no se duplica)
+POST {{baseUrl}}/favoritos/3
+Authorization: Bearer {{tokenUsuario}}
+
+### 5. Id que no es un número (400)
+POST {{baseUrl}}/favoritos/abc
+Authorization: Bearer {{tokenUsuario}}
+
+### 6.

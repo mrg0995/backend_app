@@ -199,3 +199,13 @@ INSERT INTO notificacion (id_usuario, tipo, texto, enlace, leida, fecha_creacion
   (@luis, 'moderacion', 'Tu artículo «Pendientes largos de cristal» está en revisión por un reporte', '/mis-articulos', FALSE, NOW() - INTERVAL 5 HOUR),
   (@sara, 'moderacion', 'Tu artículo «Broche vintage de flor» está en revisión por un reporte',       '/mis-articulos', FALSE, NOW() - INTERVAL 3 HOUR),
   (@ana,  'moderacion', 'Se ha retirado «Anillo ajustable con piedra azul»: la descripción no coincide con el artículo.', '/mis-articulos', TRUE, NOW() - INTERVAL 3 DAY);
+
+  
+-- Favoritos
+SET @gargantilla = (SELECT id FROM articulo WHERE titulo = 'Gargantilla de plata');
+
+INSERT INTO favorito (id_usuario, id_articulo, fecha_creacion) VALUES
+  (@usuario, @collar,      NOW() - INTERVAL 3 DAY),
+  (@usuario, @gargantilla, NOW() - INTERVAL 2 DAY),
+  (@usuario, @pulsera,     NOW() - INTERVAL 1 DAY),
+  (@luis,    @gargantilla, NOW() - INTERVAL 5 HOUR);
