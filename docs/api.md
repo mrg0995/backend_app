@@ -1015,6 +1015,143 @@ Response (200): array con las 100 decisiones más recientes:
     }
 ]
 ```
+## Administración de usuarios (Sprint 4)
+
+Todas las rutas requieren `Authorization: Bearer <token>` y rol `administrador`. Sin token devuelven 401; con un rol sin permiso, 403. Nunca se devuelve `password_hash`.
+
+| Método y URL | Qué hace | Quién |
+|---|---|---|
+| `GET /api/admin/usuarios` | Listar usuarios con búsqueda, filtros y paginación | Administrador |
+| `PATCH /api/admin/usuarios/:idUsuario/rol` | Cambiar el rol de un usuario | Administrador |
+| `PATCH /api/admin/usuarios/:idUsuario/bloqueo` | Bloquear o desbloquear un usuario | Administrador |
+| `DELETE /api/admin/usuarios/:idUsuario` | Borrado lógico de un usuario (`eliminado = true`) | Administrador |
+
+### Listar usuarios
+
+Method: GET
+Url: /api/admin/usuarios
+Headers: Authorization: Bearer <token>
+
+Parámetros de la URL, todos opcionales:
+- `q`: texto a buscar en `nombre_usuario` o `email`
+- `rol`: `usuario`, `moderador` o `administrador`
+- `bloqueado`: `true` o `false`
+- `eliminado`: `true` o `false` (por defecto no se muestran los usuarios eliminados salvo que se filtre explícitamente por ellos)
+- `pagina`: entero desde 1 (por defecto `1`)
+- `por_pagina`: por defecto `12`, máximo `48`
+
+Response (200):
+```json
+{
+    "usuarios": [
+        {
+            "id": 3,
+            "nombre_usuario": "usuario",
+            "email": "usuario@test.com",
+            "rol": "usuario",
+            "bloqueado": false,
+            "eliminado": false,
+            "foto_url": null,
+            "ubicacion": "Sevilla",
+            "fecha_creacion": "2026-11-16T10:00:00.000Z"
+        }
+    ],
+    "total": 15,
+    "pagina": 1,
+    "por_pagina": 12
+}
+```
+
+Errores:
+- 400: algún parámetro de filtro o paginación no es válido
+- 401: sin token o token no válido
+- 403: el usuario no tiene rol `administrador`
+
+### Cambiar rol de un usuario
+
+Method: PATCH
+Url: /api/admin/usuarios/:idUsuario/rol
+Headers: Authorization: Bearer <token>
+Body:
+```json
+{ "rol": "moderador" }
+```
+
+Valores permitidos para `rol`: `usuario`, `moderador`, `administrador`.
+
+Response (200):
+```json
+{
+    "message": "Rol actualizado",
+    "usuario": {
+        "id": 3,
+        "nombre_usuario": "usuario",
+        "email": "usuario@test.com",
+        "rol": "moderador",
+        "bloqueado": false,
+        "eliminado": false
+    }
+}
+```
+
+Errores:
+- 400: `idUsuario` no es un número válido o `rol` no es válido
+- 401: sin token o token no válido
+- 403: el usuario no tiene rol `administrador`
+- 404: el usuario no existe o está eliminado
+- 409: el administrador intenta quitarse o cambiarse su propio rol
+
+### Bloquear o desbloquear un usuario
+
+Method: PATCH
+Url: /api/admin/usuarios/:idUsuario/bloqueo
+Headers: Authorization: Bearer <token>
+Body:
+```json
+{ "bloqueado": true }
+```
+
+Response (200):
+```json
+{
+    "message": "Estado de bloqueo actualizado",
+    "usuario": {
+        "id": 3,
+        "nombre_usuario": "usuario",
+        "email": "usuario@test.com",
+        "rol": "usuario",
+        "bloqueado": true,
+        "eliminado": false
+    }
+}
+```
+
+Errores:
+- 400: `idUsuario` no es un número válido o `bloqueado` no es booleano
+- 401: sin token o token no válido
+- 403: el usuario no tiene rol `administrador`
+- 404: el usuario no existe o está eliminado
+- 409: el administrador intenta bloquearse a sí mismo
+
+### Borrar un usuario (borrado lógico)
+
+Method: DELETE
+Url: /api/admin/usuarios/:idUsuario
+Headers: Authorization: Bearer <token>
+
+Marca al usuario como `eliminado = true`. Un usuario eliminado no puede iniciar sesión (el login devuelve 403) y no aparece en la lista salvo que se filtre por él.
+
+Response (200):
+```json
+{ "message": "Usuario eliminado" }
+```
+
+Errores:
+- 400: `idUsuario` no es un número válido
+- 401: sin token o token no válido
+- 403: el usuario no tiene rol `administrador`
+- 404: el usuario no existe o ya está eliminado
+- 409: el administrador intenta borrarse a sí mismo
 
 
 ## Módulos todavía pendientes
@@ -1032,7 +1169,7 @@ En el código recibido hay routers de Express creados para estos módulos, pero 
 | Notificaciones | `/api/notificaciones` | Sprint 3: contrato definido arriba |
 | Reportes | `/api/reportes` | Sprint 4: contrato definido arriba |
 | Moderación | `/api/moderacion` | Sprint 4: contrato definido arriba |
-| Administración | `/api/admin` | Router vacío |
+| Administración | `/api/admin` | Sprint 4: contrato definido arriba |
 
 Cuando cada responsable implemente un endpoint, añadirá en este documento **Method, Url, Headers, Body, Response y Errores**, igual que los ejemplos de Auth y Usuarios. No hay que inventar rutas ni respuestas mientras sigan pendientes.
 
@@ -1056,7 +1193,7 @@ curl http://localhost:3000/api/usuarios/perfil \
 
 También hay cuentas sembradas para `moderador@test.com` y `admin@test.com` (misma contraseña de pruebas). El registro público crea usuarios con rol `usuario`; los otros dos roles se prueban con las cuentas de `db/seed.sql`.
 
-El script `scripts/smoke-api.mjs` automatiza estas llamadas cuando se dispone de MySQL y el servidor en marcha.
+El script `scripts/prueba-api.mjs` automatiza estas llamadas cuando se dispone de MySQL y el servidor en marcha.
 
 ## Notas de implementación: búsqueda (Sprint 2, Adel)
 

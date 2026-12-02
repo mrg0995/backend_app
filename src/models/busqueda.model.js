@@ -98,3 +98,5 @@ export async function buscar(filtros) {
         por_pagina: filtros.por_pagina
     };
 }
+
+export { escaparLike };
