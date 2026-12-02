@@ -41,4 +41,22 @@ Authorization: Bearer {{tokenUsuario}}
 POST {{baseUrl}}/favoritos/abc
 Authorization: Bearer {{tokenUsuario}}
 
-### 6.
+### 6. Artículo que no existe (404)
+POST {{baseUrl}}/favoritos/9999
+Authorization: Bearer {{tokenUsuario}}
+
+### 7. Artículo en revisión, «Broche vintage de flor» (404)
+POST {{baseUrl}}/favoritos/6
+Authorization: Bearer {{tokenUsuario}}
+
+### 8. Sara guarda su propio artículo (403)
+POST {{baseUrl}}/favoritos/9
+Authorization: Bearer {{tokenSara}}
+
+### 9. Quitar «Pendientes de aro dorados» (200)
+DELETE {{baseUrl}}/favoritos/3
+Authorization: Bearer {{tokenUsuario}}
+
+### 10. Quitarlo otra vez (200, no pasa nada)
+DELETE {{baseUrl}}/favoritos/3
+Authorization: Bearer {{tokenUsuario}}
