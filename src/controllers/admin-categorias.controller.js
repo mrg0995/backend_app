@@ -8,6 +8,9 @@ export const crear = async (req, res, next) => {
         if (!nombre) {
             return res.status(400).json({ message: 'El nombre es obligatorio' });
         }
+        if (nombre.length > 80) {
+            return res.status(400).json({ message: 'El nombre no puede tener más de 80 caracteres' });
+        }
         const id = await CategoriasModel.insert(nombre);
         const categoria = await CategoriasModel.selectById(id);
         res.status(201).json({ message: 'Categoría creada', categoria });
@@ -28,6 +31,9 @@ export const editar = async (req, res, next) => {
         const nombre = limpiarNombre(req.body?.nombre);
         if (!nombre) {
             return res.status(400).json({ message: 'El nombre es obligatorio' });
+        }
+        if (nombre.length > 80) {
+            return res.status(400).json({ message: 'El nombre no puede tener más de 80 caracteres' });
         }
         const existente = await CategoriasModel.selectById(id);
         if (!existente) {

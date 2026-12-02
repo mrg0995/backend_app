@@ -767,7 +767,7 @@ Response (201):
 ```
 
 Errores:
-- 400: falta el nombre o está vacío
+- 400: falta el nombre, está vacío o tiene más de 80 caracteres
 - 409: ya existe una categoría con ese nombre
 
 ### Editar una categoría
@@ -783,7 +783,7 @@ Response (200):
 ```
 
 Errores:
-- 400: el id no es un número, o falta el nombre
+- 400: el id no es un número, falta el nombre, está vacío o tiene más de 80 caracteres
 - 404: la categoría no existe
 - 409: ya existe otra categoría con ese nombre
 
