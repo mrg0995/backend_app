@@ -11,6 +11,7 @@ import notificacionesRoutes from './notificaciones.routes.js';
 import reportesRoutes from './reportes.routes.js';
 import moderacionRoutes from './moderacion.routes.js';
 import adminRoutes from './admin.routes.js';
+import favoritosRoutes from './favoritos.routes.js';
 
 const router = Router();
 
@@ -35,5 +36,7 @@ router.use('/notificaciones', notificacionesRoutes);
 router.use('/reportes', reportesRoutes);
 router.use('/moderacion', moderacionRoutes);
 router.use('/admin', adminRoutes);
+router.use('/favoritos', favoritosRoutes);
+
 
 export default router;

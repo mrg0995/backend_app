@@ -144,14 +144,14 @@ CREATE TABLE notificacion (
 -- ---------------------------------------------------------
 -- Deseables (opcionales: se activan si nos da tiempo)
 -- ---------------------------------------------------------
--- CREATE TABLE favorito (
---   id_usuario      INT NOT NULL,
---   id_articulo     INT NOT NULL,
---   fecha_creacion  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
---   PRIMARY KEY (id_usuario, id_articulo),
---   FOREIGN KEY (id_usuario)  REFERENCES usuario(id),
---   FOREIGN KEY (id_articulo) REFERENCES articulo(id) ON DELETE CASCADE
--- );
+CREATE TABLE favorito (
+  id_usuario      INT NOT NULL,
+  id_articulo     INT NOT NULL,
+  fecha_creacion  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id_usuario, id_articulo),
+  CONSTRAINT fk_favorito_usuario  FOREIGN KEY (id_usuario)  REFERENCES usuario(id),
+  CONSTRAINT fk_favorito_articulo FOREIGN KEY (id_articulo) REFERENCES articulo(id) ON DELETE CASCADE
+);
 --
 -- CREATE TABLE valoracion (
 --   id              INT AUTO_INCREMENT PRIMARY KEY,

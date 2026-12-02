@@ -1153,6 +1153,57 @@ Errores:
 - 404: el usuario no existe o ya está eliminado
 - 409: el administrador intenta borrarse a sí mismo
 
+## Favoritos
+
+Un usuario con sesión puede guardar artículos que le interesan y verlos después en «Mis favoritos». Todas las rutas necesitan `Authorization: Bearer <token>`: sin token devuelven 401.
+
+| Método y URL | Qué hace | Quién |
+|---|---|---|
+| `GET /api/favoritos` | Mis favoritos | Con sesión |
+| `POST /api/favoritos/:idArticulo` | Guardar un artículo en favoritos | Con sesión, no el dueño |
+| `DELETE /api/favoritos/:idArticulo` | Quitar un artículo de favoritos | Con sesión |
+
+### Mis favoritos
+
+Method: GET
+Url: /api/favoritos
+Headers: Authorization: Bearer <token>
+
+Response (200): array de artículos en formato tarjeta (ver [Objetos de artículo](#objetos-de-artículo-que-devuelve-la-api)), del guardado más reciente al más antiguo. Solo salen los `publicado` y los `vendido`: si un favorito se retira o pasa a revisión, deja de salir.
+
+### Guardar en favoritos
+
+Method: POST
+Url: /api/favoritos/:idArticulo
+Headers: Authorization: Bearer <token>
+
+Si ya estaba en favoritos, responde igual y no lo duplica.
+
+Response (201):
+```json
+{ "message": "Guardado en favoritos" }
+```
+
+Errores:
+- 400: el id no es un número
+- 403: el artículo es tuyo
+- 404: el artículo no existe o no está publicado
+
+### Quitar de favoritos
+
+Method: DELETE
+Url: /api/favoritos/:idArticulo
+Headers: Authorization: Bearer <token>
+
+Si no estaba en favoritos, responde igual.
+
+Response (200):
+```json
+{ "message": "Quitado de favoritos" }
+```
+
+Errores:
+- 400: el id no es un número
 
 ## Módulos todavía pendientes
 
@@ -1170,6 +1221,7 @@ En el código recibido hay routers de Express creados para estos módulos, pero 
 | Reportes | `/api/reportes` | Sprint 4: contrato definido arriba |
 | Moderación | `/api/moderacion` | Sprint 4: contrato definido arriba |
 | Administración | `/api/admin` | Sprint 4: contrato definido arriba |
+| Favoritos | `/api/favoritos` | Sprint 4 (opcional): contrato definido arriba |
 
 Cuando cada responsable implemente un endpoint, añadirá en este documento **Method, Url, Headers, Body, Response y Errores**, igual que los ejemplos de Auth y Usuarios. No hay que inventar rutas ni respuestas mientras sigan pendientes.
 
