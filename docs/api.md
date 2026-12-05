@@ -4,6 +4,8 @@ Base: `http://localhost:3000/api`
 
 Los errores siempre devuelven `{ "message": "..." }`.
 
+Si el body no es un JSON válido, cualquier ruta devuelve 400 con `{ "message": "El cuerpo de la petición no es un JSON válido" }`.
+
 Las rutas protegidas necesitan la cabecera `Authorization: Bearer <token>`. Sin token devuelven 401, y con un rol sin permiso, 403.
 
 Roles: `usuario`, `moderador`, `administrador`.
