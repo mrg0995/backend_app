@@ -22,6 +22,9 @@ app.use((req, res, next) => {
 
 // Error handler
 app.use((err, req, res, next) => {
+    if (err.type === "entity.parse.failed") {
+        return res.status(400).json({ message: "El cuerpo de la petición no es un JSON válido" });
+    }
     console.error(err.stack);
     res.status(500).json({ message: err.message });
 });
