@@ -12,7 +12,7 @@ Hecha con Node.js, Express 5, MySQL 8 y socket.io. El front está en el reposito
 - **Mensajería en tiempo real:** conversaciones entre comprador y vendedor por socket.io, con mensajes sin leer.
 - **Notificaciones:** avisos en tiempo real (primer mensaje, decisiones de moderación).
 - **Reportes y moderación:** cualquier usuario puede reportar un artículo, un usuario o una conversación; el moderador decide (mantener, retirar el artículo, avisar o bloquear al usuario) y queda un historial.
-- **Administración:** gestión de usuarios (roles, bloqueo y baja) y de categorías.
+- **Administración:** gestión de usuarios (roles, bloqueo y baja), de categorías y estadísticas de la actividad.
 - **Favoritos:** guardar artículos para verlos después.
 
 Todos los endpoints están documentados en [`docs/api.md`](docs/api.md).
