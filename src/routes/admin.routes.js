@@ -3,6 +3,8 @@ import { checkToken, checkRole } from '../middlewares/auth.middleware.js';
 import { getUsuarios, patchRolUsuario, patchBloqueoUsuario, deleteUsuario } from '../controllers/admin-usuarios.controller.js';
 import { crear, editar, borrar } from '../controllers/admin-categorias.controller.js';
 
+import { getEstadisticasAdmin } from '../controllers/estadisticas.controller.js';
+
 const router = Router();
 
 router.use(checkToken, checkRole('administrador'));
@@ -20,5 +22,8 @@ router.post('/categorias', crear);
 router.put('/categorias/:idCategoria', editar);
 router.delete('/categorias/:idCategoria', borrar);
 // --- Fin categorías ---
+
+// Estadísticas (Persona 3)
+router.get('/estadisticas', getEstadisticasAdmin);
 
 export default router;

@@ -1310,3 +1310,58 @@ Las imágenes de muestra del seed se guardan en `db/fotos-seed/`; para mostrarla
 
 Para probar los filtros y sus errores, usar `requests/busqueda.http`.
 Para el recorrido completo (crear borrador → subir foto → publicar → buscar → detalle → vender → borrar), usar las rutas documentadas en Artículos y Fotos y una base de datos de prueba.
+
+## Estadísticas de administración (Sprint 4)
+
+### Consultar estadísticas
+
+Method: GET
+
+Url: `/api/admin/estadisticas`
+
+Headers: `Authorization: Bearer <token>`
+
+Body: ninguno. Solo puede acceder un administrador.
+
+Response (200), ejemplo de formato (los números dependen de la base de datos):
+
+```json
+{
+  "usuarios": { "total": 7, "nuevos_30_dias": 5, "bloqueados": 1 },
+  "articulos_por_estado": {
+    "borrador": 1, "publicado": 10, "en_revision": 2, "retirado": 1, "vendido": 1
+  },
+  "vendidos_por_mes": [{ "mes": "2026-11", "total": 1 }],
+  "reportes": { "pendiente": 3, "resuelto": 4 },
+  "acciones_moderacion": {
+    "mantener": 1, "retirar": 1, "avisar_usuario": 1, "bloquear_usuario": 1
+  },
+  "categorias": [
+    { "id": 1, "nombre": "Anillos", "total": 4 },
+    { "id": 2, "nombre": "Collares", "total": 3 }
+  ]
+}
+```
+
+| Campo | Qué devuelve |
+| --- | --- |
+| `usuarios.total` | Número de usuarios no eliminados, de cualquier rol. Incluye bloqueados. |
+| `usuarios.nuevos_30_dias` | Usuarios no eliminados creados en los últimos 30 días (fecha del servidor). |
+| `usuarios.bloqueados` | Usuarios bloqueados que no están eliminados. |
+| `articulos_por_estado` | Número de artículos en cada estado: `borrador`, `publicado`, `en_revision`, `retirado`, `vendido`. |
+| `vendidos_por_mes[].mes` | Mes en formato `YYYY-MM`, ordenado del más antiguo al más reciente. Solo meses con vendidos registrados. |
+| `vendidos_por_mes[].total` | Número de artículos actualmente vendidos cuya última actualización corresponde a ese mes. |
+| `reportes.pendiente`, `reportes.resuelto` | Número de reportes de cada estado. |
+| `acciones_moderacion` | Número de acciones de cada tipo: `mantener`, `retirar`, `avisar_usuario`, `bloquear_usuario`. |
+| `categorias[].id`, `categorias[].nombre`, `categorias[].total` | Hasta cinco categorías con más artículos (todos los estados), de mayor a menor total. En caso de empate, por id ascendente. |
+
+Los contadores son números. Si no existen registros para un estado o una acción, su valor es 0. Si no hay vendidos o categorías con artículos, se devuelve un array vacío en ese campo.
+
+**Nota sobre vendidos por mes:** el esquema actual no guarda una fecha de venta independiente. Se utiliza `articulo.fecha_actualizacion` para los artículos en estado `vendido`, como aproximación. Si una operación posterior modifica un artículo vendido, el mes puede cambiar. No es un histórico de transacciones ni incluye artículos borrados. Para tener un histórico exacto habría que acordar y guardar `fecha_venta` o una tabla de ventas.
+
+Errores:
+- 401: falta el token, no es válido o la cuenta no puede iniciar sesión.
+- 403: el usuario no tiene el rol administrador.
+- 500: error del servidor al consultar los datos.
+
+Pruebas: `requests/admin-estadisticas.http`, con el backend y MySQL en funcionamiento y el seed de desarrollo cargado.

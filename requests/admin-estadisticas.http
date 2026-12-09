@@ -1,0 +1,46 @@
+@baseUrl = http://localhost:3000/api
+
+### Login administrador
+# @name loginAdmin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "email": "admin@test.com",
+    "password": "12345678"
+}
+
+### Login usuario normal
+# @name loginUsuario
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "email": "usuario@test.com",
+    "password": "12345678"
+}
+
+### Login moderador
+# @name loginModerador
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "email": "moderador@test.com",
+    "password": "12345678"
+}
+
+### Administrador (200)
+GET {{baseUrl}}/admin/estadisticas
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Usuario normal (403)
+GET {{baseUrl}}/admin/estadisticas
+Authorization: Bearer {{loginUsuario.response.body.token}}
+
+### Moderador (403)
+GET {{baseUrl}}/admin/estadisticas
+Authorization: Bearer {{loginModerador.response.body.token}}
+
+### Sin sesión (401)
+GET {{baseUrl}}/admin/estadisticas
