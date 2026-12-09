@@ -1,70 +1,110 @@
-# backend_app
+# rejoya · backend
 
-API de la plataforma de compraventa de joyeria de segunda mano. Proyecto final del Máster Full Stack Developer (UNIR).
+API de **rejoya**, una plataforma de compraventa de joyas de segunda mano entre particulares. Proyecto final del Máster de Formación Permanente en Full Stack Developer (UNIR).
 
-## Cómo arrancarlo
+Hecha con Node.js, Express 5, MySQL 8 y socket.io. El front está en el repositorio [frontend_app](https://github.com/mrg0995/frontend_app).
 
-Necesitas Node 22.9 o superior, pnpm y MySQL 8.
+## Qué hace
 
-1. Instala las dependencias: `pnpm install`
-2. Crea la base de datos: abre `db/schema.sql` en MySQL Workbench y ejecútalo.
-3. Copia `.env.example` como `.env` y pon tu contraseña de MySQL.
-4. Arranca la API: `pnpm dev`
-5. Comprueba que funciona: abre http://localhost:3000/api/health. Debe salir `{"status":"ok","database":"ok"}`.
+- **Usuarios:** registro, inicio de sesión con token JWT y perfil con foto.
+- **Artículos:** crear, editar, publicar, marcar como vendido y borrar, con hasta 5 fotos por artículo.
+- **Búsqueda:** por texto, categoría, precio, estado de conservación, ubicación y vendedor, con orden y paginación.
+- **Mensajería en tiempo real:** conversaciones entre comprador y vendedor por socket.io, con mensajes sin leer.
+- **Notificaciones:** avisos en tiempo real (primer mensaje, decisiones de moderación).
+- **Reportes y moderación:** cualquier usuario puede reportar un artículo, un usuario o una conversación; el moderador decide (mantener, retirar el artículo, avisar o bloquear al usuario) y queda un historial.
+- **Administración:** gestión de usuarios (roles, bloqueo y baja) y de categorías.
+- **Favoritos:** guardar artículos para verlos después.
 
-## Endpoints
+Todos los endpoints están documentados en [`docs/api.md`](docs/api.md).
 
-Documentados en `docs/api.md`.
+## Requisitos
 
-Después ejecuta `db/seed.sql` para tener datos de prueba: un usuario de cada rol y algunas categorías.
+- Node.js 22.9 o superior
+- pnpm
+- MySQL 8
 
-| Email | Rol |
-|---|---|
-| admin@test.com | administrador |
-| moderador@test.com | moderador |
-| usuario@test.com | usuario |
-| bloqueado@test.com | usuario (bloqueado) |
+## Instalación
+
+Todos los comandos se ejecutan en la carpeta del backend.
+
+1. **Instala las dependencias:**
+   ```bash
+   pnpm install
+   ```
+2. **Crea el fichero `.env`:** copia `.env.example` como `.env` y rellena dos valores:
+   - `DB_PASSWORD`: la contraseña de tu usuario de MySQL.
+   - `JWT_SECRET`: una clave para firmar los tokens. Sin ella no se puede iniciar sesión. Genera una con:
+     ```bash
+     node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+     ```
+3. **Crea la base de datos:** ejecuta `db/schema.sql` en MySQL (por ejemplo, desde MySQL Workbench). Crea la base de datos `segunda_mano` desde cero: si ya existe, la borra.
+4. **Carga los datos de prueba:** ejecuta `db/seed.sql`.
+5. **Copia las fotos de ejemplo** a `uploads/`:
+   ```bash
+   mkdir -p uploads
+   cp db/fotos-seed/*.jpg uploads/
+   ```
+   En Windows PowerShell:
+   ```powershell
+   New-Item -ItemType Directory -Force uploads
+   Copy-Item db/fotos-seed/*.jpg uploads/
+   ```
+6. **Arranca la API:**
+   ```bash
+   pnpm dev
+   ```
+7. **Comprueba que funciona:** abre http://localhost:3000/api/health. Debe salir `{"status":"ok","database":"ok"}`.
+
+## Usuarios de prueba
 
 La contraseña de todos es `12345678`.
 
-## Datos de prueba de búsqueda (Sprint 2)
+| Email | Rol | Para qué sirve |
+|---|---|---|
+| admin@test.com | administrador | Gestión de usuarios y categorías (también modera) |
+| moderador@test.com | moderador | Panel de moderación con reportes pendientes y resueltos |
+| usuario@test.com | usuario | Comprador con conversaciones, favoritos y notificaciones |
+| ana.joyas@test.com | usuario | Vendedora con artículos publicados |
+| luis.joyas@test.com | usuario | Vendedor con artículos y conversaciones |
+| sara.joyas@test.com | usuario | Vendedora con artículos publicados |
+| bloqueado@test.com | usuario | Cuenta bloqueada: no puede iniciar sesión |
 
-El `db/seed.sql` añade 15 joyas de ejemplo, repartidas entre las cinco categorías.
-Incluye 13 publicadas, una vendida y una en borrador, con distintos estados de conservación y ubicaciones.
-También crea tres vendedores de prueba (`ana_joyas`, `luis_joyas`, `sara_joyas`).
+El seed también crea 15 joyas en distintos estados (publicadas, vendida, en revisión, retirada y borrador), conversaciones, notificaciones, reportes y favoritos. Las imágenes son ilustraciones de prueba, no fotografías reales.
 
-Como `uploads/` está ignorada por Git, las imágenes de ejemplo van en `db/fotos-seed/`.
-Después de ejecutar `db/schema.sql` y `db/seed.sql`, copia las fotos desde la raíz del backend:
+## Estructura
 
-```bash
-mkdir -p uploads
-cp db/fotos-seed/*.jpg uploads/
+```
+db/              schema.sql, seed.sql y fotos de ejemplo
+docs/api.md      contrato de todos los endpoints
+src/
+  config/        conexión a MySQL
+  routes/        rutas de cada módulo (todas cuelgan de /api)
+  middlewares/   token, roles, subida de fotos y comprobaciones de cada módulo
+  controllers/   lógica de cada endpoint
+  models/        consultas SQL
+  socket/        servidor de socket.io: chat y notificaciones
+requests/        peticiones de ejemplo para la extensión REST Client de VS Code
+scripts/         pruebas de punta a punta contra la API arrancada
+tests/           pruebas automáticas que no necesitan base de datos
+uploads/         fotos subidas (ignorada por Git)
 ```
 
-En Windows PowerShell:
+## Pruebas
 
-```powershell
-New-Item -ItemType Directory -Force uploads
-Copy-Item db/fotos-seed/*.jpg uploads/
-```
+- **Pruebas automáticas** (no necesitan MySQL): `pnpm test`
+- **Peticiones de ejemplo:** los ficheros `.http` de `requests/`, con la extensión REST Client de VS Code. Cada uno empieza con los logins que necesita.
+- **Pruebas de punta a punta:** los scripts de `scripts/` necesitan la API arrancada y el seed recién cargado. Por ejemplo:
+  ```bash
+  node --env-file=.env scripts/prueba-decision.mjs
+  PRUEBA_SPRINT2=SI node scripts/prueba-sprint2.mjs
+  ```
+  Solo funcionan contra `localhost`.
 
-Las imágenes son **ilustraciones de prueba**, no fotografías reales de productos a la venta.
-Después puedes probar los filtros con la extensión REST Client de VS Code en `requests/busqueda.http`.
+## Equipo
 
-Ejemplos rápidos:
+Javier Núñez García-Bueno, Mariel Godoy Pinpin, Mario Ramírez Gallego, Pamela Olate Lopez y Adel Toutouh El Bouchti.
 
-- `GET http://localhost:3000/api/articulos` → 13 artículos publicados (12 en la primera página).
-- `GET http://localhost:3000/api/articulos?q=anillos` → artículos con `anillo` en los campos de búsqueda.
-- `GET http://localhost:3000/api/articulos?orden=precio_asc&por_pagina=5` → 5 artículos ordenados por precio.
-- `GET http://localhost:3000/api/articulos?por_pagina=49` → error 400.
+## Mejoras futuras
 
-Para probar el recorrido completo en local (necesita MySQL, la API arrancada y el seed cargado):
-
-```bash
-PRUEBA_SPRINT2=SI node scripts/prueba-sprint2.mjs
-```
-
-El script crea un artículo de prueba y realiza: login, creación, foto, publicación, búsqueda,
-detalle, venta y borrado. Solo funciona contra `localhost` o `127.0.0.1`.
-
-**Importante:** `schema.sql` elimina y recrea la base de datos; úsalo solo para preparar el entorno de desarrollo, no sobre datos que se quieran conservar.
+- **Valoraciones** entre comprador y vendedor. Para eso habría que guardar quién compra cada artículo.
+- **Despliegue** en un servidor, con la base de datos en un servicio externo.

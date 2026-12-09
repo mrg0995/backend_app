@@ -14,7 +14,8 @@ Content-Type: application/json
 
 { "email": "usuario@test.com", "password": "12345678" }
 
-### 1. Crear categoría (201)
+### 1. Crear categoría (201). Las peticiones 6, 8 y 11 usan su id
+# @name crear
 POST {{baseUrl}}/admin/categorias
 Authorization: Bearer {{login_admin.response.body.token}}
 Content-Type: application/json
@@ -48,8 +49,8 @@ Content-Type: application/json
 
 { "nombre": "Sin token" }
 
-### 6. Editar (200). Cambia el 5 por el id que te devolvió el punto 1
-PUT {{baseUrl}}/admin/categorias/5
+### 6. Editar la creada en el punto 1 (200)
+PUT {{baseUrl}}/admin/categorias/{{crear.response.body.categoria.id}}
 Authorization: Bearer {{login_admin.response.body.token}}
 Content-Type: application/json
 
@@ -63,7 +64,7 @@ Content-Type: application/json
 { "nombre": "Nada" }
 
 ### 8. Editar con nombre repetido (409)
-PUT {{baseUrl}}/admin/categorias/5
+PUT {{baseUrl}}/admin/categorias/{{crear.response.body.categoria.id}}
 Authorization: Bearer {{login_admin.response.body.token}}
 Content-Type: application/json
 
@@ -77,6 +78,6 @@ Authorization: Bearer {{login_admin.response.body.token}}
 DELETE {{baseUrl}}/admin/categorias/9999
 Authorization: Bearer {{login_admin.response.body.token}}
 
-### 11. Borrar la creada (200). Cambia el 5 por tu id
-DELETE {{baseUrl}}/admin/categorias/5
+### 11. Borrar la creada en el punto 1 (200)
+DELETE {{baseUrl}}/admin/categorias/{{crear.response.body.categoria.id}}
 Authorization: Bearer {{login_admin.response.body.token}}
