@@ -9,7 +9,8 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env index.js",
-    "dev": "node --env-file-if-exists=.env --watch index.js"
+    "dev": "node --env-file-if-exists=.env --watch index.js",
+    "test": "node --test"
   },
   "keywords": [
     "express",
@@ -20,14 +21,21 @@
     "Javier Núñez García-Bueno",
     "Mariel Godoy Pinpin",
     "Mario Ramírez Gallego",
-    "Pamela Olate Lopez"
+    "Pamela Olate Lopez",
+    "Adel Toutouh El Bouchti"
   ],
   "license": "MIT",
   "dependencies": {
+    "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
-    "express": "^5.0.0"
+    "express": "^5.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.5.0",
+    "mysql2": "^3.24.6",
+    "socket.io": "^4.8.4"
   },
   "devDependencies": {
-    "@types/express": "^5.0.0"
+    "@types/express": "^5.0.0",
+    "socket.io-client": "^4.8.4"
   }
 }

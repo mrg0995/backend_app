@@ -1,15 +1,17 @@
 // Creation and configuration of the Express APP
 import express from "express";
 import cors from "cors";
+import apiRoutes from "./routes/api.routes.js";
 
 const app = express();
 app.use(express.json());
 app.use(cors());
 
 // Route configuration
-// Ex.
-// import apiRoutes from "./routes/api.routes.js";
-// app.use("/api", apiRoutes);
+app.use("/api", apiRoutes);
+
+// Fotos subidas por los usuarios
+app.use("/uploads", express.static("uploads"));
 
 // 404 handler
 app.use((req, res, next) => {
@@ -20,6 +22,9 @@ app.use((req, res, next) => {
 
 // Error handler
 app.use((err, req, res, next) => {
+    if (err.type === "entity.parse.failed") {
+        return res.status(400).json({ message: "El cuerpo de la petición no es un JSON válido" });
+    }
     console.error(err.stack);
     res.status(500).json({ message: err.message });
 });
